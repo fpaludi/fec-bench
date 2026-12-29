@@ -19,7 +19,7 @@ class AwgnChannel {
 
   double es_n0_db() const noexcept { return es_n0_db_; }
 
-  double n0() const noexcept { return noise_variance_; }
+  double noise_variance() const noexcept { return noise_variance_; }
 
   void set_es_n0_db(double es_n0_db);
   void reseed(std::uint64_t seed);

@@ -63,10 +63,10 @@ def test_bch(length: int, capability: int) -> None:
     field = galois.GF(length + 1, irreducible_poly=ours.locator_field.primitive_poly)
     alpha = int(ours.locator_field.alpha)
     theirs = galois.BCH(length, d=2 * capability + 1, extension_field=field, alpha=alpha)
-    assert (ours.n, ours.k) == (theirs.n, theirs.k)
+    assert (ours.codeword_length, ours.message_length) == (theirs.n, theirs.k)
     assert np.array_equal(ours.generator_poly.coeffs, theirs.generator_poly.coeffs)
-    assert np.array_equal(np.array(ours.G), theirs.G)
-    messages = rng.integers(0, 2, (50, ours.k))
+    assert np.array_equal(np.array(ours.generator_matrix), theirs.G)
+    messages = rng.integers(0, 2, (50, ours.message_length))
     words = ours.encode(messages)
     assert np.array_equal(words, theirs.encode(messages))
     for count in (0, 1, capability):
@@ -79,7 +79,7 @@ def test_bch(length: int, capability: int) -> None:
     ("length", "dimension", "first_root"), [(15, 9, 1), (255, 239, 0), (255, 223, 1)]
 )
 def test_reed_solomon(length: int, dimension: int, first_root: int) -> None:
-    ours = fb.ReedSolomonCode(length, dimension, b=first_root)
+    ours = fb.ReedSolomonCode(length, dimension, first_root=first_root)
     field = galois.GF(length + 1, irreducible_poly=ours.field.primitive_poly)
     theirs = galois.ReedSolomon(
         length, dimension, field=field, alpha=int(ours.field.alpha), c=first_root
@@ -89,7 +89,7 @@ def test_reed_solomon(length: int, dimension: int, first_root: int) -> None:
     words = ours.encode(messages)
     assert np.array_equal(words, theirs.encode(messages))
     # Past t errors both must agree on failure or on the same wrong codeword.
-    for count in (0, 1, ours.t, ours.t + 1):
+    for count in (0, 1, ours.correctable_errors, ours.correctable_errors + 1):
         received = corrupt(words, count, length + 1)
         result = ours.decode(received)
         decoded, errors = theirs.decode(field(received), return_errors=True)

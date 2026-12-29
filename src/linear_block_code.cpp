@@ -11,7 +11,7 @@ LinearBlockCode::LinearBlockCode(GFMatrix generator)
                 static_cast<int>(generator.rows())) {
   generator.rref(&info_set_);
   if (info_set_.size() != generator.rows()) {
-    throw std::invalid_argument("the rows of G are not independent");
+    throw std::invalid_argument("the rows of the generator matrix are not independent");
   }
   std::vector<std::size_t> first_k(generator.rows());
   for (std::size_t index = 0; index < first_k.size(); ++index) {
@@ -25,8 +25,8 @@ LinearBlockCode::LinearBlockCode(GFMatrix generator)
   generator_ = std::move(generator);
 }
 
-LinearBlockCode::LinearBlockCode(GaloisField field, int length, int dimension)
-    : BlockCode(field, length, dimension) {}
+LinearBlockCode::LinearBlockCode(GaloisField field, int codeword_length, int message_length)
+    : BlockCode(field, codeword_length, message_length) {}
 
 std::shared_ptr<LinearBlockCode> LinearBlockCode::from_parity_check(const GFMatrix& parity_check) {
   std::vector<std::size_t> pivots;
@@ -44,7 +44,8 @@ std::shared_ptr<LinearBlockCode> LinearBlockCode::from_parity_check(const GFMatr
 }
 
 std::string LinearBlockCode::name() const {
-  return "Linear(" + std::to_string(n()) + "," + std::to_string(k()) + ")";
+  return "Linear(" + std::to_string(codeword_length()) + "," + std::to_string(message_length()) +
+         ")";
 }
 
 const GFMatrix& LinearBlockCode::generator_matrix() const {
@@ -75,8 +76,8 @@ GFMatrix LinearBlockCode::build_parity_check_matrix() const {
     return generator.null_space();
   }
   // G = [I | P]  =>  H = [P^T | I]
-  const auto message_count = static_cast<std::size_t>(k());
-  const auto parity_count = static_cast<std::size_t>(n() - k());
+  const auto message_count = static_cast<std::size_t>(message_length());
+  const auto parity_count = static_cast<std::size_t>(codeword_length() - message_length());
   GFMatrix parity_check(field(), parity_count, message_count + parity_count);
   for (std::size_t row = 0; row < parity_count; ++row) {
     for (std::size_t col = 0; col < message_count; ++col) {
@@ -88,12 +89,12 @@ GFMatrix LinearBlockCode::build_parity_check_matrix() const {
 }
 
 std::vector<Symbol> LinearBlockCode::encode(std::span<const Symbol> message) const {
-  check_word(message, k(), "message");
+  check_word(message, message_length(), "message");
   return generator_matrix().left_multiply(message);
 }
 
 std::vector<Symbol> LinearBlockCode::syndrome(std::span<const Symbol> received) const {
-  check_word(received, n(), "received word");
+  check_word(received, codeword_length(), "received word");
   return parity_check_matrix().multiply(received);
 }
 
@@ -105,7 +106,7 @@ bool LinearBlockCode::is_codeword(std::span<const Symbol> word) const {
 
 std::vector<Symbol> LinearBlockCode::extract_message(std::span<const Symbol> codeword) const {
   if (systematic_) {
-    return {codeword.begin(), codeword.begin() + k()};
+    return {codeword.begin(), codeword.begin() + message_length()};
   }
   std::vector<Symbol> picked;
   for (std::size_t col : info_set_) {
@@ -127,9 +128,10 @@ std::uint32_t LinearBlockCode::pack(std::span<const Symbol> syndrome) const {
 }
 
 void LinearBlockCode::build_coset_table() const {
-  const int bits = (n() - k()) * bits_per_symbol();
+  const int bits = (codeword_length() - message_length()) * bits_per_symbol();
   if (bits > 20) {
-    throw std::invalid_argument("syndrome table decoding needs (n-k)*bits_per_symbol <= 20");
+    throw std::invalid_argument(
+        "syndrome table decoding needs (codeword_length - message_length) * bits_per_symbol <= 20");
   }
   const GFMatrix& parity_check = parity_check_matrix();
 
@@ -142,7 +144,7 @@ void LinearBlockCode::build_coset_table() const {
 
   std::vector<Edge> edges;
   std::vector<Symbol> column(parity_check.rows());
-  for (int position = 0; position < n(); ++position) {
+  for (int position = 0; position < codeword_length(); ++position) {
     for (std::uint32_t value = 1; value < field().order(); ++value) {
       for (std::size_t row = 0; row < parity_check.rows(); ++row) {
         column[row] = field().mul(parity_check(row, static_cast<std::size_t>(position)),
@@ -184,18 +186,19 @@ DecodeResult LinearBlockCode::decode(std::span<const Symbol> received) const {
 }
 
 int LinearBlockCode::minimum_distance() const {
-  if (k() * bits_per_symbol() > 20) {
-    throw std::invalid_argument("minimum distance search needs k*bits_per_symbol <= 20");
+  if (message_length() * bits_per_symbol() > 20) {
+    throw std::invalid_argument(
+        "minimum distance search needs message_length * bits_per_symbol <= 20");
   }
   const GFMatrix& generator = generator_matrix();
-  int best = n();
+  int best = codeword_length();
   // Depth-first over the message symbols, adding scaled rows of G.
   const std::function<void(std::size_t, const std::vector<Symbol>&, bool)> visit =
       [&](std::size_t row, const std::vector<Symbol>& partial, bool nonzero) {
         if (row == generator.rows()) {
           if (nonzero) {
-            best = std::min(best,
-                            n() - static_cast<int>(std::count(partial.begin(), partial.end(), 0)));
+            best = std::min(best, codeword_length() - static_cast<int>(std::count(
+                                                          partial.begin(), partial.end(), 0)));
           }
           return;
         }
@@ -208,11 +211,11 @@ int LinearBlockCode::minimum_distance() const {
           visit(row + 1, next, true);
         }
       };
-  visit(0, std::vector<Symbol>(static_cast<std::size_t>(n()), 0), false);
+  visit(0, std::vector<Symbol>(static_cast<std::size_t>(codeword_length()), 0), false);
   return best;
 }
 
-int LinearBlockCode::t() const {
+int LinearBlockCode::correctable_errors() const {
   return (minimum_distance() - 1) / 2;
 }
 

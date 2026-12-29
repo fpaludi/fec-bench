@@ -46,7 +46,7 @@ SimulationResult run_batch(const BlockCode& code, const Modulation& modulation,
   std::vector<std::vector<Symbol>> messages;
   std::vector<Symbol> sent;
   for (int frame = 0; frame < frames; ++frame) {
-    std::vector<Symbol> message(static_cast<std::size_t>(code.k()));
+    std::vector<Symbol> message(static_cast<std::size_t>(code.message_length()));
     for (Symbol& symbol : message) {
       symbol = static_cast<Symbol>(draw(data_rng));
     }
@@ -67,7 +67,7 @@ SimulationResult run_batch(const BlockCode& code, const Modulation& modulation,
     decisions = modulation.demodulate_hard(received);
   } else {
     llr = modulation.demodulate_llr(
-        received, channel.n0(),
+        received, channel.noise_variance(),
         config.demapper == Demapper::LlrExact ? LlrMethod::Exact : LlrMethod::MaxLog);
     decisions.resize(llr.size());
     std::transform(llr.begin(), llr.end(), decisions.begin(),
@@ -97,7 +97,8 @@ SimulationResult run_batch(const BlockCode& code, const Modulation& modulation,
     }
   }
   result.frames = static_cast<std::uint64_t>(frames);
-  result.info_bits = result.frames * static_cast<std::uint64_t>(code.k() * code.bits_per_symbol());
+  result.info_bits =
+      result.frames * static_cast<std::uint64_t>(code.message_length() * code.bits_per_symbol());
   return result;
 }
 
@@ -125,7 +126,7 @@ SimulationResult simulate(const BlockCode& code, const Modulation& modulation,
     throw std::invalid_argument("threads must not be negative");
   }
 
-  const int coded_bits = code.n() * code.bits_per_symbol();
+  const int coded_bits = code.codeword_length() * code.bits_per_symbol();
   const int frames_per_batch = std::max(1, 16384 / coded_bits);
 
   std::mutex mutex;

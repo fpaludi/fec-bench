@@ -15,7 +15,7 @@ class ShortenedCode : public LinearBlockCode {
   /// Fails if the base decoder places an error in a symbol that was not sent.
   DecodeResult decode(std::span<const Symbol> received) const override;
 
-  int t() const override { return base_->t(); }
+  int correctable_errors() const override { return base_->correctable_errors(); }
 
   const LinearBlockCode& base() const noexcept { return *base_; }
 
@@ -39,7 +39,7 @@ class ExtendedCode : public LinearBlockCode {
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
   DecodeResult decode(std::span<const Symbol> received) const override;
 
-  int t() const override { return capability_; }
+  int correctable_errors() const override { return correctable_errors_; }
 
   const LinearBlockCode& base() const noexcept { return *base_; }
 
@@ -49,7 +49,7 @@ class ExtendedCode : public LinearBlockCode {
 
  private:
   std::shared_ptr<const LinearBlockCode> base_;
-  int capability_;
+  int correctable_errors_;
 };
 
 }  // namespace fec_bench

@@ -2,6 +2,7 @@
 # arithmetic is bitwise and small, and the tests share one global generator.
 Checks: >
   -*,
+  clang-diagnostic-documentation*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-implicit-widening-of-multiplication-result,
@@ -18,6 +19,8 @@ Checks: >
   readability-identifier-naming,
   readability-isolate-declaration
 WarningsAsErrors: '*'
+# Doxygen comments must match the parameters they describe.
+ExtraArgs: ['-Wdocumentation']
 HeaderFilterRegex: '(include/fec_bench|tests/cpp)/'
 CheckOptions:
   # Every variable needs at least three letters, loop counters included.

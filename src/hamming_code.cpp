@@ -7,7 +7,7 @@ namespace fec_bench {
 namespace {
 int checked_parity_bits(int parity_bits) {
   if (parity_bits < 2 || parity_bits > 16) {
-    throw std::invalid_argument("Hamming codes need 2 <= r <= 16");
+    throw std::invalid_argument("Hamming codes need 2 <= parity_bits <= 16");
   }
   return parity_bits;
 }

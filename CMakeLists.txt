@@ -25,6 +25,9 @@ add_library(fec_bench_core STATIC
   src/bch_code.cpp
   src/reed_solomon_code.cpp
   src/modified_codes.cpp
+  src/modulation.cpp
+  src/channel.cpp
+  src/simulator.cpp
 )
 target_include_directories(fec_bench_core PUBLIC include)
 target_compile_options(fec_bench_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -41,7 +44,8 @@ if(FEC_BENCH_BUILD_TESTS)
   add_executable(fec_bench_tests
     tests/cpp/test_galois.cpp
     tests/cpp/test_linear_codes.cpp
-    tests/cpp/test_bch_rs.cpp)
+    tests/cpp/test_bch_rs.cpp
+    tests/cpp/test_link.cpp)
   target_link_libraries(fec_bench_tests PRIVATE fec_bench_core Catch2::Catch2WithMain)
   target_compile_options(fec_bench_tests PRIVATE -Wall -Wextra)
   include(${Catch2_SOURCE_DIR}/extras/Catch.cmake)

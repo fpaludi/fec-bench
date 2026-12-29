@@ -1,4 +1,5 @@
-#include <catch2/catch_test_macros.hpp>
+#include <gtest/gtest.h>
+
 #include <random>
 
 #include "fec_bench/gf_matrix.hpp"
@@ -6,61 +7,61 @@
 
 using namespace fec_bench;
 
-TEST_CASE("every default polynomial is primitive") {
+TEST(GaloisFieldTest, EveryDefaultPolynomialIsPrimitive) {
   for (int degree = 1; degree <= 16; ++degree) {
     const GaloisField field(degree);
-    REQUIRE(field.order() == (1u << degree));
+    ASSERT_EQ(field.order(), (1u << degree));
     if (degree > 1) {
-      REQUIRE(field.alpha().multiplicative_order() == static_cast<int>(field.order()) - 1);
+      ASSERT_EQ(field.alpha().multiplicative_order(), static_cast<int>(field.order()) - 1);
     }
   }
 }
 
-TEST_CASE("bad field definitions are rejected") {
-  REQUIRE_THROWS_AS(GaloisField(8, 0x11B), std::invalid_argument);  // irreducible, not primitive
-  REQUIRE_THROWS_AS(GaloisField(4, 0x1F), std::invalid_argument);   // irreducible, not primitive
-  REQUIRE_THROWS_AS(GaloisField(4, 0x11), std::invalid_argument);   // (x+1)^4
-  REQUIRE_THROWS_AS(GaloisField(4, 0x12), std::invalid_argument);   // divisible by x
-  REQUIRE_THROWS_AS(GaloisField(4, 0x25), std::invalid_argument);   // wrong degree
-  REQUIRE_THROWS_AS(GaloisField(0), std::invalid_argument);
-  REQUIRE_THROWS_AS(GaloisField(17), std::invalid_argument);
+TEST(GaloisFieldTest, RejectsBadDefinitions) {
+  ASSERT_THROW(GaloisField(8, 0x11B), std::invalid_argument);  // irreducible, not primitive
+  ASSERT_THROW(GaloisField(4, 0x1F), std::invalid_argument);   // irreducible, not primitive
+  ASSERT_THROW(GaloisField(4, 0x11), std::invalid_argument);   // (x+1)^4
+  ASSERT_THROW(GaloisField(4, 0x12), std::invalid_argument);   // divisible by x
+  ASSERT_THROW(GaloisField(4, 0x25), std::invalid_argument);   // wrong degree
+  ASSERT_THROW(GaloisField(0), std::invalid_argument);
+  ASSERT_THROW(GaloisField(17), std::invalid_argument);
 }
 
-TEST_CASE("field axioms hold exhaustively in GF(16)") {
+TEST(GaloisFieldTest, AxiomsHoldExhaustivelyInGF16) {
   const GaloisField field(4);
   for (Symbol first = 0; first < 16; ++first) {
     for (Symbol second = 0; second < 16; ++second) {
-      REQUIRE(field.mul(first, second) == field.mul(second, first));
+      ASSERT_EQ(field.mul(first, second), field.mul(second, first));
       if (second) {
-        REQUIRE(field.mul(field.div(first, second), second) == first);
+        ASSERT_EQ(field.mul(field.div(first, second), second), first);
       }
       for (Symbol third = 0; third < 16; ++third) {
-        REQUIRE(field.mul(first, field.mul(second, third)) ==
-                field.mul(field.mul(first, second), third));
-        REQUIRE(field.mul(first, second ^ third) ==
-                (field.mul(first, second) ^ field.mul(first, third)));
+        ASSERT_EQ(field.mul(first, field.mul(second, third)),
+                  field.mul(field.mul(first, second), third));
+        ASSERT_EQ(field.mul(first, second ^ third),
+                  (field.mul(first, second) ^ field.mul(first, third)));
       }
     }
   }
 }
 
-TEST_CASE("element operators, powers and logs") {
+TEST(GaloisFieldTest, ElementOperatorsPowersAndLogs) {
   const GaloisField field(8, 0x11D);
   const GFElement alpha = field.alpha();
-  REQUIRE(alpha.pow(8).value() == 0x1D);
-  REQUIRE(alpha.pow(255) == field(1));
-  REQUIRE(alpha.pow(-1) * alpha == field(1));
-  REQUIRE(field(0).pow(0) == field(1));
+  ASSERT_EQ(alpha.pow(8).value(), 0x1D);
+  ASSERT_EQ(alpha.pow(255), field(1));
+  ASSERT_EQ(alpha.pow(-1) * alpha, field(1));
+  ASSERT_EQ(field(0).pow(0), field(1));
   for (std::uint32_t value = 1; value < 256; ++value) {
-    REQUIRE(alpha.pow(field(value).log()) == field(value));
+    ASSERT_EQ(alpha.pow(field(value).log()), field(value));
   }
-  REQUIRE_THROWS_AS(field(0).log(), std::domain_error);
-  REQUIRE_THROWS_AS(field(0).inv(), std::domain_error);
-  REQUIRE_THROWS_AS(field(256), std::invalid_argument);
-  REQUIRE_THROWS_AS(field(1) + GaloisField(4)(1), std::invalid_argument);
+  ASSERT_THROW(field(0).log(), std::domain_error);
+  ASSERT_THROW(field(0).inv(), std::domain_error);
+  ASSERT_THROW(field(256), std::invalid_argument);
+  ASSERT_THROW(field(1) + GaloisField(4)(1), std::invalid_argument);
 }
 
-TEST_CASE("polynomial division, gcd and derivative") {
+TEST(GFPolyTest, DivisionGcdAndDerivative) {
   const GaloisField field(5);
   std::mt19937 rng(1);
   const auto random_poly = [&](int terms) {
@@ -78,27 +79,27 @@ TEST_CASE("polynomial division, gcd and derivative") {
       continue;
     }
     const auto [quotient, remainder] = first.divmod(second);
-    REQUIRE(quotient * second + remainder == first);
-    REQUIRE(remainder.degree() < second.degree());
-    REQUIRE((first * third).derivative() ==
-            first.derivative() * third + first * third.derivative());
+    ASSERT_EQ(quotient * second + remainder, first);
+    ASSERT_LT(remainder.degree(), second.degree());
+    ASSERT_EQ((first * third).derivative(),
+              first.derivative() * third + first * third.derivative());
     if (!third.is_zero()) {
-      REQUIRE((gcd(first * third, second * third) % third).is_zero());
+      ASSERT_TRUE((gcd(first * third, second * third) % third).is_zero());
     }
   }
 }
 
-TEST_CASE("minimal polynomials in GF(16)") {
+TEST(GFPolyTest, MinimalPolynomialsInGF16) {
   const GaloisField field(4);
-  REQUIRE(minimal_polynomial(field.alpha()) == GFPoly::from_binary(0b10011));
-  REQUIRE(minimal_polynomial(field.alpha().pow(3)) == GFPoly::from_binary(0b11111));
-  REQUIRE(minimal_polynomial(field.alpha().pow(5)) == GFPoly::from_binary(0b111));
-  REQUIRE(minimal_polynomial(field.alpha().pow(7)) == GFPoly::from_binary(0b11001));
-  REQUIRE(minimal_polynomial(field(1)) == GFPoly::from_binary(0b11));
-  REQUIRE(minimal_polynomial(field(0)) == GFPoly::from_binary(0b10));
+  ASSERT_EQ(minimal_polynomial(field.alpha()), GFPoly::from_binary(0b10011));
+  ASSERT_EQ(minimal_polynomial(field.alpha().pow(3)), GFPoly::from_binary(0b11111));
+  ASSERT_EQ(minimal_polynomial(field.alpha().pow(5)), GFPoly::from_binary(0b111));
+  ASSERT_EQ(minimal_polynomial(field.alpha().pow(7)), GFPoly::from_binary(0b11001));
+  ASSERT_EQ(minimal_polynomial(field(1)), GFPoly::from_binary(0b11));
+  ASSERT_EQ(minimal_polynomial(field(0)), GFPoly::from_binary(0b10));
 }
 
-TEST_CASE("matrix inverse, rank and null space") {
+TEST(GFMatrixTest, InverseRankAndNullSpace) {
   const GaloisField field(3);
   std::mt19937 rng(2);
   int inverted = 0;
@@ -114,15 +115,15 @@ TEST_CASE("matrix inverse, rank and null space") {
     const GFMatrix square(field, 5, 5, square_data);
     const GFMatrix wide(field, 3, 8, wide_data);
     if (square.rank() == 5) {
-      REQUIRE(square * square.inverse() == GFMatrix::identity(field, 5));
+      ASSERT_EQ(square * square.inverse(), GFMatrix::identity(field, 5));
       ++inverted;
     } else {
-      REQUIRE_THROWS_AS(square.inverse(), std::domain_error);
+      ASSERT_THROW(square.inverse(), std::domain_error);
     }
     const GFMatrix kernel = wide.null_space();
-    REQUIRE(kernel.rows() + wide.rank() == 8);
-    REQUIRE(kernel.rank() == kernel.rows());
-    REQUIRE((wide * kernel.transpose()).is_zero());
+    ASSERT_EQ(kernel.rows() + wide.rank(), 8);
+    ASSERT_EQ(kernel.rank(), kernel.rows());
+    ASSERT_TRUE((wide * kernel.transpose()).is_zero());
   }
-  REQUIRE(inverted > 50);
+  ASSERT_GT(inverted, 50);
 }

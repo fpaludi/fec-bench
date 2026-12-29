@@ -72,7 +72,7 @@ fb.plot_ber(sweep, pre_fec=True).figure.savefig("results/bch.png")
 include/fec_bench, src    C++ core
 python/bindings.cpp       pybind11 module
 python/fec_bench          sweep, theory and plots
-tests/cpp, tests/python   Catch2 and pytest
+tests/cpp, tests/python   GoogleTest and pytest
 ```
 
 ## Tests

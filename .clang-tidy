@@ -1,5 +1,5 @@
 # The disabled checks do not suit this code: seeds are fixed on purpose, field
-# arithmetic is bitwise and small, and Catch2 macros trigger one of them.
+# arithmetic is bitwise and small, and the tests share one global generator.
 Checks: >
   -*,
   bugprone-*,

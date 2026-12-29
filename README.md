@@ -18,3 +18,5 @@ scripts/lint.sh --fix
 ```
 
 C++ follows the Google style through clang-format and clang-tidy, with 100 columns. Without `--fix` the script only checks, as CI does. clang-tidy rejects C++ variables shorter than three letters.
+
+Public methods are documented with Doxygen comments (`@param`, `@return`, `@throws`) in the headers.

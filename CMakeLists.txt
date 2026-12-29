@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(fec_bench VERSION 0.1.0 LANGUAGES CXX)
 
+option(FEC_BENCH_BUILD_PYTHON "Build the pybind11 module" ON)
 option(FEC_BENCH_BUILD_TESTS "Build the Catch2 unit tests" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -32,6 +33,14 @@ add_library(fec_bench_core STATIC
 target_include_directories(fec_bench_core PUBLIC include)
 target_compile_options(fec_bench_core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(fec_bench_core PUBLIC Threads::Threads)
+
+if(FEC_BENCH_BUILD_PYTHON)
+  find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+  find_package(pybind11 CONFIG REQUIRED)
+  pybind11_add_module(_core python/bindings.cpp)
+  target_link_libraries(_core PRIVATE fec_bench_core)
+  install(TARGETS _core DESTINATION fec_bench)
+endif()
 
 if(FEC_BENCH_BUILD_TESTS)
   include(FetchContent)

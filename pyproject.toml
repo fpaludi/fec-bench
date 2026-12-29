@@ -1,0 +1,34 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "fec-bench"
+version = "0.1.0"
+description = "Forward error correction codes in C++ with Python interfaces, and BER vs SNR benchmarking"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+
+[dependency-groups]
+# numba, used by galois, does not work with the newest NumPy releases yet.
+dev = ["pytest>=8", "galois>=0.4", "numpy<2.4"]
+
+[tool.scikit-build]
+minimum-version = "0.10"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["python/fec_bench"]
+cmake.build-type = "Release"
+
+[tool.uv]
+# Rebuild the extension when any C++ source changes.
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "CMakeLists.txt" },
+  { file = "include/**/*.hpp" },
+  { file = "src/**/*.cpp" },
+  { file = "python/**/*.cpp" },
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]

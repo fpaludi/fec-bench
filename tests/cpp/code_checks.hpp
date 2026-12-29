@@ -1,7 +1,8 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <algorithm>
-#include <catch2/catch_test_macros.hpp>
 #include <random>
 #include <vector>
 
@@ -37,40 +38,40 @@ inline Word with_errors(Word word, int count, std::uint32_t order) {
 
 /// What every linear code must satisfy.
 inline void check_code(const LinearBlockCode& code, int trials = 100) {
-  INFO(code.name());
+  SCOPED_TRACE(code.name());
   const std::uint32_t order = code.field().order();
   const GFMatrix& generator = code.generator_matrix();
   const GFMatrix& parity_check = code.parity_check_matrix();
-  REQUIRE(generator.rows() == static_cast<std::size_t>(code.k()));
-  REQUIRE(generator.cols() == static_cast<std::size_t>(code.n()));
-  REQUIRE(parity_check.rows() == static_cast<std::size_t>(code.n() - code.k()));
-  REQUIRE((generator * parity_check.transpose()).is_zero());
+  ASSERT_EQ(generator.rows(), static_cast<std::size_t>(code.k()));
+  ASSERT_EQ(generator.cols(), static_cast<std::size_t>(code.n()));
+  ASSERT_EQ(parity_check.rows(), static_cast<std::size_t>(code.n() - code.k()));
+  ASSERT_TRUE((generator * parity_check.transpose()).is_zero());
   for (int trial = 0; trial < trials; ++trial) {
     const Word message = random_word(code.k(), order);
     const Word word = code.encode(message);
-    REQUIRE(word == generator.left_multiply(message));
-    REQUIRE(code.is_codeword(word));
-    REQUIRE(code.extract_message(word) == message);
+    ASSERT_EQ(word, generator.left_multiply(message));
+    ASSERT_TRUE(code.is_codeword(word));
+    ASSERT_EQ(code.extract_message(word), message);
     for (int errors = 0; errors <= code.t(); ++errors) {
       const DecodeResult result = code.decode(with_errors(word, errors, order));
-      REQUIRE(result.success);
-      REQUIRE(result.corrected == errors);
-      REQUIRE(result.codeword == word);
-      REQUIRE(result.message == message);
+      ASSERT_TRUE(result.success);
+      ASSERT_EQ(result.corrected, errors);
+      ASSERT_EQ(result.codeword, word);
+      ASSERT_EQ(result.message, message);
     }
     // Beyond t: a declared success must be a codeword at the reported distance.
     const Word bad = with_errors(word, code.t() + 1, order);
     const DecodeResult result = code.decode(bad);
     if (result.success) {
-      REQUIRE(code.is_codeword(result.codeword));
+      ASSERT_TRUE(code.is_codeword(result.codeword));
       int distance = 0;
       for (std::size_t index = 0; index < bad.size(); ++index) {
         distance += bad[index] != result.codeword[index];
       }
-      REQUIRE(distance == result.corrected);
+      ASSERT_EQ(distance, result.corrected);
     } else {
-      REQUIRE(result.codeword == bad);
-      REQUIRE(result.corrected == 0);
+      ASSERT_EQ(result.codeword, bad);
+      ASSERT_EQ(result.corrected, 0);
     }
   }
 }

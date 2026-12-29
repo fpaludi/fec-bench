@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(fec_bench VERSION 0.1.0 LANGUAGES CXX)
 
-option(FEC_BENCH_BUILD_TESTS "Build the Catch2 unit tests" OFF)
+option(FEC_BENCH_BUILD_TESTS "Build the C++ unit tests" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -32,18 +32,23 @@ target_link_libraries(fec_bench_core PUBLIC Threads::Threads)
 
 if(FEC_BENCH_BUILD_TESTS)
   include(FetchContent)
-  FetchContent_Declare(Catch2
-    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-    GIT_TAG v3.7.1
+  FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG v1.18.0
     GIT_SHALLOW TRUE)
-  FetchContent_MakeAvailable(Catch2)
+  set(BUILD_GMOCK OFF)
+  set(INSTALL_GTEST OFF)
+  FetchContent_MakeAvailable(googletest)
+  # Optimising the test framework itself only makes the build slower.
+  target_compile_options(gtest PRIVATE -O0)
+  target_compile_options(gtest_main PRIVATE -O0)
   enable_testing()
   add_executable(fec_bench_tests
     tests/cpp/test_galois.cpp
     tests/cpp/test_linear_codes.cpp
     tests/cpp/test_bch_rs.cpp)
-  target_link_libraries(fec_bench_tests PRIVATE fec_bench_core Catch2::Catch2WithMain)
+  target_link_libraries(fec_bench_tests PRIVATE fec_bench_core GTest::gtest_main)
   target_compile_options(fec_bench_tests PRIVATE -Wall -Wextra)
-  include(${Catch2_SOURCE_DIR}/extras/Catch.cmake)
-  catch_discover_tests(fec_bench_tests)
+  include(GoogleTest)
+  gtest_discover_tests(fec_bench_tests)
 endif()

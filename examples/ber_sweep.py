@@ -1,6 +1,6 @@
 """Compare hard-decision codes over QPSK and 16-QAM.
 
-    uv run examples/ber_sweep.py --min-frame-errors 200 --seed 1
+uv run examples/ber_sweep.py --min-frame-errors 200 --seed 1
 """
 
 import argparse
@@ -34,12 +34,18 @@ ranges = {"QPSK": np.arange(4, 9.1, 0.25), "QAM16": np.arange(8, 13.1, 0.25)}
 
 args.out.mkdir(parents=True, exist_ok=True)
 fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharey=True, layout="constrained")
-for ax, modulation in zip(axes, [fb.QPSK(), fb.QAM16()]):
+for ax, modulation in zip(axes, [fb.QPSK(), fb.QAM16()], strict=True):
     results = []
     for code in codes:
-        result = fb.sweep(code, modulation, ranges[modulation.name], seed=args.seed,
-                          min_frame_errors=args.min_frame_errors, max_info_bits=args.max_info_bits,
-                          verbose=True)
+        result = fb.sweep(
+            code,
+            modulation,
+            ranges[modulation.name],
+            seed=args.seed,
+            min_frame_errors=args.min_frame_errors,
+            max_info_bits=args.max_info_bits,
+            verbose=True,
+        )
         result.to_csv(args.out / f"{modulation.name}_{code.n}_{code.k}.csv")
         try:
             print(f"  net coding gain at BER 1e-5: {result.net_coding_gain(1e-5):.2f} dB")

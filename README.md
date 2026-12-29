@@ -24,19 +24,19 @@ import numpy as np
 import fec_bench as fb
 
 # Field arithmetic
-gf = fb.GaloisField(8, 0x11D)       # primitive polynomial as a bit mask
+gf = fb.GaloisField(8, 0x11D)  # primitive polynomial as a bit mask
 a = gf.alpha
 a**8, gf(7) / gf(9), gf(29).log(), (a**3).minimal_polynomial()
 
 # Codes
 bch = fb.BCHCode(255, t=2)
 bch.generator_poly, bch.G, bch.H
-word = bch.encode(np.random.randint(0, 2, (1000, bch.k)))   # (k,) or (frames, k)
+word = bch.encode(np.random.randint(0, 2, (1000, bch.k)))  # (k,) or (frames, k)
 word[:, 5] ^= 1
-result = bch.decode(word)           # .message .codeword .corrected .success
+result = bch.decode(word)  # .message .codeword .corrected .success
 
 # From polynomials and matrices
-fb.CyclicCode(7, 0b1011)            # x^3 + x + 1
+fb.CyclicCode(7, 0b1011)  # x^3 + x + 1
 fb.CyclicCode.generator_matrix_from_poly(7, 0b1011, systematic=False)
 fb.LinearBlockCode.from_parity_check([[1, 1, 0, 1, 0], [0, 1, 1, 0, 1]])
 
@@ -86,3 +86,11 @@ cmake -S . -B build/cpp -G Ninja -DFEC_BENCH_BUILD_PYTHON=OFF -DFEC_BENCH_BUILD_
 ```
 
 They check the codes against published generator polynomials and the independent [`galois`](https://github.com/mhostetter/galois) package, and simulated error rates against closed forms.
+
+## Style
+
+```bash
+scripts/lint.sh --fix
+```
+
+C++ follows the Google style through clang-format and clang-tidy, and Python uses ruff. Both use 100 columns. Without `--fix` the script only checks, as CI does. clang-tidy rejects C++ variables shorter than three letters. The short names in the public interface, such as `n`, `k` and `t`, are the usual coding theory notation.

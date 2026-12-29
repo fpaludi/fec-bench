@@ -25,6 +25,7 @@ class LinearBlockCode : public BlockCode {
 
   const GFMatrix& generator_matrix() const;     ///< G, k x n. Built on first use.
   const GFMatrix& parity_check_matrix() const;  ///< H, (n-k) x n. Built on first use.
+
   bool is_systematic() const noexcept { return systematic_; }
 
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;  ///< c = u G
@@ -40,17 +41,18 @@ class LinearBlockCode : public BlockCode {
 
  protected:
   /// For structured, systematic codes that build their matrices on demand.
-  LinearBlockCode(GaloisField field, int n, int k);
+  LinearBlockCode(GaloisField field, int length, int dimension);
   virtual GFMatrix build_generator_matrix() const;
   virtual GFMatrix build_parity_check_matrix() const;
   DecodeResult failure(std::span<const Symbol> received) const;
 
  private:
-  struct Coset {               // one step of the walk from a syndrome back to 0
-    std::int32_t position;     // -1: not reached yet
+  struct Coset {            // one step of the walk from a syndrome back to 0
+    std::int32_t position;  // -1: not reached yet
     Symbol value;
     std::uint32_t parent;
   };
+
   void build_coset_table() const;
   std::uint32_t pack(std::span<const Symbol> syndrome) const;
 
@@ -58,8 +60,8 @@ class LinearBlockCode : public BlockCode {
   std::vector<std::size_t> info_set_;         // non-systematic: k independent columns of G
   std::optional<GFMatrix> info_set_inverse_;  // and the inverse of that submatrix
 
-  mutable std::once_flag g_once_, h_once_, coset_once_;
-  mutable std::optional<GFMatrix> g_, h_;
+  mutable std::once_flag generator_once_, parity_check_once_, coset_once_;
+  mutable std::optional<GFMatrix> generator_, parity_check_;
   mutable std::vector<Coset> cosets_;
 };
 

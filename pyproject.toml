@@ -32,3 +32,41 @@ cache-keys = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["python", "tests/python"]
+preview = true
+
+[tool.ruff.lint]
+explicit-preview-rules = true
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF",
+  "ANN",                               # every signature typed
+  "PGH",                               # no bare type: ignore or noqa
+  "FBT",                               # no positional booleans
+  "BLE",                               # no blind except
+  "TID",                               # tidy imports
+  "PLR0917",                           # at most 3 positional parameters
+  "PT",                                # one pytest style
+  "ARG",                               # no unused parameters
+  "ERA",                               # no commented-out code
+  "C4", "PIE", "RET", "PERF", "FURB",  # plain comprehensions, returns and loops
+  "PTH",                               # pathlib, not os.path
+  "DTZ",                               # timezone-aware datetimes
+  "T20",                               # no print in the library
+  "D1",                                # public names have docstrings
+  "PLC0415",                           # imports at the top
+]
+ignore = [
+  "D105",  # magic methods: their meaning is the protocol's
+  "D107",  # __init__: the class docstring covers construction
+]
+
+[tool.ruff.lint.pylint]
+max-positional-args = 3
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0917", "D1"]
+"examples/**" = ["T20"]

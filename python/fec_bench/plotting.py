@@ -39,50 +39,92 @@ def plot_ber(
     `pre_fec` adds the channel BER of each sweep as a thin dotted line. `uncoded`
     adds the theory curve of each modulation.
     """
-    import matplotlib.pyplot as plt
+    import matplotlib.pyplot as plt  # noqa: PLC0415 - slow, and only plots need it
 
     results = [results] if isinstance(results, SweepResult) else list(results)
-    if not results or not all(r.points for r in results):
+    if not results or not all(result.points for result in results):
         raise ValueError("nothing to plot")
     if len(results) > len(_COLORS):
-        raise ValueError(f"at most {len(_COLORS)} sweeps fit in one plot; split them over several axes")
+        raise ValueError(
+            f"at most {len(_COLORS)} sweeps fit in one plot; split them over several axes"
+        )
     if metric not in ("ber", "fer"):
         raise ValueError("metric must be 'ber' or 'fer'")
     if ax is None:
         _, ax = plt.subplots(figsize=(8, 5.5), layout="constrained")
 
     floor = 0.1  # lowest rate to show
-    for result, color, marker in zip(results, _COLORS, _MARKERS):
-        points = sorted(result.points, key=lambda p: p.eb_n0_db)
-        rate = [p.post_fec_ber if metric == "ber" else p.fer for p in points]
-        interval = [p.post_fec_ber_ci if metric == "ber" else p.fer_ci for p in points]
-        seen = [i for i, r in enumerate(rate) if r > 0]
-        clean = [i for i, r in enumerate(rate) if r == 0 and metric == "fer"]
-        x = [p.eb_n0_db for p in points]
+    for result, color, marker in zip(results, _COLORS, _MARKERS, strict=False):
+        points = sorted(result.points, key=lambda point: point.eb_n0_db)
+        rate = [point.post_fec_ber if metric == "ber" else point.fer for point in points]
+        interval = [point.post_fec_ber_ci if metric == "ber" else point.fer_ci for point in points]
+        seen = [index for index, value in enumerate(rate) if value > 0]
+        clean = [index for index, value in enumerate(rate) if value == 0 and metric == "fer"]
+        snr = [point.eb_n0_db for point in points]
         # The lower whisker stays on the log axis even when its limit is zero.
-        errors = [[rate[i] - max(interval[i][0], rate[i] / 100) for i in seen],
-                  [interval[i][1] - rate[i] for i in seen]]
-        ax.errorbar([x[i] for i in seen], [rate[i] for i in seen], yerr=errors, color=color,
-                    marker=marker, markersize=7, markeredgecolor=_SURFACE, markeredgewidth=1,
-                    linewidth=2, elinewidth=1.2, capsize=3, label=result.label, zorder=3)
-        ax.plot([x[i] for i in clean], [interval[i][1] for i in clean], linestyle="none", marker="v",
-                markersize=8, markerfacecolor=_SURFACE, markeredgecolor=color, markeredgewidth=1.5,
-                zorder=3)
-        floor = min([floor, *(rate[i] for i in seen), *(interval[i][1] for i in clean)])
+        errors = [
+            [rate[index] - max(interval[index][0], rate[index] / 100) for index in seen],
+            [interval[index][1] - rate[index] for index in seen],
+        ]
+        ax.errorbar(
+            [snr[index] for index in seen],
+            [rate[index] for index in seen],
+            yerr=errors,
+            color=color,
+            marker=marker,
+            markersize=7,
+            markeredgecolor=_SURFACE,
+            markeredgewidth=1,
+            linewidth=2,
+            elinewidth=1.2,
+            capsize=3,
+            label=result.label,
+            zorder=3,
+        )
+        ax.plot(
+            [snr[index] for index in clean],
+            [interval[index][1] for index in clean],
+            linestyle="none",
+            marker="v",
+            markersize=8,
+            markerfacecolor=_SURFACE,
+            markeredgecolor=color,
+            markeredgewidth=1.5,
+            zorder=3,
+        )
+        floor = min([
+            floor,
+            *(rate[index] for index in seen),
+            *(interval[index][1] for index in clean),
+        ])
         if pre_fec:
-            ax.plot(x, [p.pre_fec_ber or np.nan for p in points], color=color, linewidth=1.2,
-                    linestyle=":", label=f"{result.label}, pre-FEC", zorder=2)
+            ax.plot(
+                snr,
+                [point.pre_fec_ber or np.nan for point in points],
+                color=color,
+                linewidth=1.2,
+                linestyle=":",
+                label=f"{result.label}, pre-FEC",
+                zorder=2,
+            )
 
     floor = 10.0 ** math.floor(math.log10(floor))
     if uncoded and metric == "ber":
-        low = min(p.eb_n0_db for r in results for p in r.points)
-        high = max(p.eb_n0_db for r in results for p in r.points)
-        x = np.linspace(low, high, 300)
-        for bits, name in sorted({(r.bits_per_modulation_symbol, r.modulation) for r in results}):
+        every_snr = [point.eb_n0_db for result in results for point in result.points]
+        snr = np.linspace(min(every_snr), max(every_snr), 300)
+        modulations = {(result.bits_per_modulation_symbol, result.modulation) for result in results}
+        for bits, name in sorted(modulations):
             if bits not in _THEORY_DASHES:
                 continue
-            ax.plot(x, uncoded_ber(x + 10 * math.log10(bits), bits), color=_MUTED, linewidth=1.5,
-                    dashes=_THEORY_DASHES[bits], label=f"Uncoded {name}, theory", zorder=1)
+            ax.plot(
+                snr,
+                uncoded_ber(snr + 10 * math.log10(bits), bits),
+                color=_MUTED,
+                linewidth=1.5,
+                dashes=_THEORY_DASHES[bits],
+                label=f"Uncoded {name}, theory",
+                zorder=1,
+            )
 
     ax.set_yscale("log")
     ax.set_ylim(floor, 1.0)
@@ -91,7 +133,7 @@ def plot_ber(
     if title:
         ax.set_title(title, loc="left", color=_INK, fontsize=13)
     ax.set_facecolor(_SURFACE)
-    ax.grid(True, which="major", color=_GRID, linewidth=0.8)
+    ax.grid(visible=True, which="major", color=_GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.minorticks_off()
     ax.tick_params(colors=_MUTED, length=0)

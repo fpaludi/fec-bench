@@ -6,6 +6,7 @@ import csv
 import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -28,9 +29,10 @@ def _wilson(errors: int, trials: int) -> Interval:
     """95% Wilson score interval of a proportion."""
     if trials == 0:
         return 0.0, 1.0
-    p, z2 = errors / trials, _Z95**2
-    center = (p + z2 / (2 * trials)) / (1 + z2 / trials)
-    half = _Z95 / (1 + z2 / trials) * math.sqrt(p * (1 - p) / trials + z2 / (4 * trials**2))
+    rate, z_sq = errors / trials, _Z95**2
+    center = (rate + z_sq / (2 * trials)) / (1 + z_sq / trials)
+    spread = math.sqrt(rate * (1 - rate) / trials + z_sq / (4 * trials**2))
+    half = _Z95 / (1 + z_sq / trials) * spread
     return (0.0 if errors == 0 else max(center - half, 0.0)), min(center + half, 1.0)
 
 
@@ -51,14 +53,17 @@ class SweepPoint:
 
     @property
     def pre_fec_ber(self) -> float:
+        """Channel BER, before decoding."""
         return self.channel_bit_errors / self.channel_bits
 
     @property
     def post_fec_ber(self) -> float:
+        """BER of the information bits after decoding."""
         return self.info_bit_errors / self.info_bits
 
     @property
     def fer(self) -> float:
+        """Frame error rate."""
         return self.frame_errors / self.frames
 
     @property
@@ -101,6 +106,7 @@ class SweepResult:
 
     @property
     def label(self) -> str:
+        """Name used in plots and messages."""
         return f"{self.code}, {self.modulation}"
 
     def snr_at(self, ber: float) -> float:
@@ -111,11 +117,13 @@ class SweepResult:
         """
         if not 0 < ber < 1:
             raise ValueError("ber must be between 0 and 1")
-        measured = sorted((p.eb_n0_db, p.post_fec_ber) for p in self.points if p.info_bit_errors)
-        for (x0, y0), (x1, y1) in zip(measured, measured[1:]):
-            if y0 >= ber >= y1 and y0 > y1:
-                fraction = math.log(y0 / ber) / math.log(y0 / y1)
-                return x0 + fraction * (x1 - x0)
+        measured = sorted(
+            (point.eb_n0_db, point.post_fec_ber) for point in self.points if point.info_bit_errors
+        )
+        for (low_snr, high_ber), (high_snr, low_ber) in pairwise(measured):
+            if high_ber >= ber >= low_ber and high_ber > low_ber:
+                fraction = math.log(high_ber / ber) / math.log(high_ber / low_ber)
+                return low_snr + fraction * (high_snr - low_snr)
         raise ValueError(f"the sweep does not cross a BER of {ber:g}")
 
     def net_coding_gain(self, ber: float) -> float:
@@ -131,12 +139,20 @@ class SweepResult:
 
     def to_csv(self, path: str | Path) -> None:
         """One row per point. Derived rates are written too, for other tools."""
-        setup = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "points"}
+        setup = {
+            item.name: getattr(self, item.name) for item in fields(self) if item.name != "points"
+        }
         rows = [
-            {**setup, **asdict(p), "pre_fec_ber": p.pre_fec_ber, "post_fec_ber": p.post_fec_ber,
-             "post_fec_ber_low": p.post_fec_ber_ci[0], "post_fec_ber_high": p.post_fec_ber_ci[1],
-             "fer": p.fer}
-            for p in self.points
+            {
+                **setup,
+                **asdict(point),
+                "pre_fec_ber": point.pre_fec_ber,
+                "post_fec_ber": point.post_fec_ber,
+                "post_fec_ber_low": point.post_fec_ber_ci[0],
+                "post_fec_ber_high": point.post_fec_ber_ci[1],
+                "fer": point.fer,
+            }
+            for point in self.points
         ]
         if not rows:
             raise ValueError("the sweep has no points")
@@ -149,16 +165,19 @@ class SweepResult:
 
     @classmethod
     def from_csv(cls, path: str | Path) -> SweepResult:
+        """Read a file written by `to_csv`."""
         with Path(path).open(newline="") as file:
             rows = list(csv.DictReader(file))
         if not rows:
             raise ValueError(f"{path} has no points")
         text = {"code", "modulation", "demapper"}
-        setup = {f.name: rows[0][f.name] if f.name in text else int(rows[0][f.name])
-                 for f in fields(cls) if f.name != "points"}
+        names = [item.name for item in fields(cls) if item.name != "points"]
+        setup = {name: rows[0][name] if name in text else int(rows[0][name]) for name in names}
+        types = {
+            item.name: float if item.name.endswith("_db") else int for item in fields(SweepPoint)
+        }
         points = [
-            SweepPoint(**{f.name: (float if f.name.endswith("_db") else int)(row[f.name])
-                          for f in fields(SweepPoint)})
+            SweepPoint(**{name: convert(row[name]) for name, convert in types.items()})
             for row in rows
         ]
         return cls(**setup, points=points)
@@ -191,26 +210,41 @@ def sweep(
     if demapper not in _DEMAPPERS:
         raise ValueError(f"demapper must be one of {', '.join(_DEMAPPERS)}")
     result = SweepResult(
-        code=code.name, modulation=modulation.name, n=code.n, k=code.k,
-        bits_per_modulation_symbol=modulation.bits_per_symbol, demapper=demapper,
-        min_frame_errors=int(min_frame_errors), max_info_bits=int(max_info_bits), seed=int(seed),
+        code=code.name,
+        modulation=modulation.name,
+        n=code.n,
+        k=code.k,
+        bits_per_modulation_symbol=modulation.bits_per_symbol,
+        demapper=demapper,
+        min_frame_errors=int(min_frame_errors),
+        max_info_bits=int(max_info_bits),
+        seed=int(seed),
     )
     link = (code.rate, modulation.bits_per_symbol)
-    for index, value in enumerate(snr_db):
-        value = float(value)
+    for index, snr_value in enumerate(snr_db):
+        value = float(snr_value)
         es_n0_db = value if snr == "esn0" else _core.ebn0_to_esn0_db(value, *link)
         eb_n0_db = value if snr == "ebn0" else _core.esn0_to_ebn0_db(value, *link)
-        point_seed = int(np.random.SeedSequence([result.seed, index]).generate_state(1, np.uint64)[0])
+        sequence = np.random.SeedSequence([result.seed, index])
+        point_seed = int(sequence.generate_state(1, np.uint64)[0])
         counts = _core.simulate(
-            code, modulation, es_n0_db, min_frame_errors=result.min_frame_errors,
-            max_info_bits=result.max_info_bits, seed=point_seed, threads=threads,
+            code,
+            modulation,
+            es_n0_db,
+            min_frame_errors=result.min_frame_errors,
+            max_info_bits=result.max_info_bits,
+            seed=point_seed,
+            threads=threads,
             demapper=_DEMAPPERS[demapper],
         )
-        names = [f.name for f in fields(SweepPoint) if not f.name.endswith("_db")]
+        names = [item.name for item in fields(SweepPoint) if not item.name.endswith("_db")]
         point = SweepPoint(eb_n0_db, es_n0_db, **{name: getattr(counts, name) for name in names})
         result.points.append(point)
         if verbose:
-            print(f"{result.label}  Eb/N0 {eb_n0_db:6.2f} dB  pre-FEC {point.pre_fec_ber:.2e}  "
-                  f"post-FEC {point.post_fec_ber:.2e}  frame errors {point.frame_errors}/{point.frames}",
-                  flush=True)
+            print(  # noqa: T201 - what `verbose` asks for
+                f"{result.label}  Eb/N0 {eb_n0_db:6.2f} dB  pre-FEC {point.pre_fec_ber:.2e}  "
+                f"post-FEC {point.post_fec_ber:.2e}  "
+                f"frame errors {point.frame_errors}/{point.frames}",
+                flush=True,
+            )
     return result

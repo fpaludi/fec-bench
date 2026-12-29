@@ -4,10 +4,14 @@ Every code runs with each number of errors from 1 to its correction capability
 t, and five error patterns for each number. That is 5 * t tests per code.
 """
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
 import fec_bench as fb
+
+Pattern = Callable[[int, int, np.random.Generator], np.ndarray]
 
 G_5_2 = [[1, 1, 1, 0, 1], [0, 1, 0, 1, 1]]  # distance 3, not systematic
 H_6_3 = [[1, 1, 0, 1, 0, 0], [0, 1, 1, 0, 1, 0], [1, 0, 1, 0, 0, 1]]  # distance 3
@@ -36,12 +40,14 @@ CODES = [
     (fb.ExtendedCode(fb.BCHCode(255, t=2)), 2),
 ]
 
-PATTERNS = {
-    "first-symbols": lambda n, errors, rng: np.arange(errors),
-    "last-symbols": lambda n, errors, rng: np.arange(n - errors, n),
-    "evenly-spread": lambda n, errors, rng: (2 * np.arange(errors) + 1) * n // (2 * errors),
-    "random-1": lambda n, errors, rng: rng.choice(n, errors, replace=False),
-    "random-2": lambda n, errors, rng: rng.choice(n, errors, replace=False),
+PATTERNS: dict[str, Pattern] = {
+    "first-symbols": lambda _length, errors, _rng: np.arange(errors),
+    "last-symbols": lambda length, errors, _rng: np.arange(length - errors, length),
+    "evenly-spread": lambda length, errors, _rng: (
+        (2 * np.arange(errors) + 1) * length // (2 * errors)
+    ),
+    "random-1": lambda length, errors, rng: rng.choice(length, errors, replace=False),
+    "random-2": lambda length, errors, rng: rng.choice(length, errors, replace=False),
 }
 
 CASES = [
@@ -52,12 +58,14 @@ CASES = [
 ]
 
 
-def make_rng(code, errors, pattern):
+def make_rng(code: fb.BlockCode, errors: int, pattern: str) -> np.random.Generator:
     """Reproducible, and different for every case."""
     return np.random.default_rng([code.n, code.k, errors, list(PATTERNS).index(pattern)])
 
 
-def add_errors(code, codeword, positions, rng):
+def add_errors(
+    code: fb.BlockCode, codeword: np.ndarray, positions: np.ndarray, rng: np.random.Generator
+) -> np.ndarray:
     """Change the symbols at `positions` to a different value of the alphabet."""
     received = codeword.copy()
     received[positions] ^= rng.integers(1, code.field.order, len(positions)).astype(codeword.dtype)
@@ -65,7 +73,7 @@ def add_errors(code, codeword, positions, rng):
 
 
 @pytest.mark.parametrize(("code", "errors", "pattern"), CASES)
-def test_recovers_the_codeword(code, errors, pattern):
+def test_recovers_the_codeword(code: fb.BlockCode, errors: int, pattern: str) -> None:
     rng = make_rng(code, errors, pattern)
     message = rng.integers(0, code.field.order, code.k)
     codeword = code.encode(message)
@@ -80,10 +88,13 @@ def test_recovers_the_codeword(code, errors, pattern):
     np.testing.assert_array_equal(result.message, message)
 
 
-@pytest.mark.parametrize(("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None))
-def test_capability_and_error_free_decoding(code, capability):
+@pytest.mark.parametrize(
+    ("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None)
+)
+def test_capability_and_error_free_decoding(code: fb.BlockCode, capability: int) -> None:
     assert code.t == capability
     message = np.random.default_rng(0).integers(0, code.field.order, code.k)
     result = code.decode(code.encode(message))
-    assert result.success and result.corrected == 0
+    assert result.success
+    assert result.corrected == 0
     np.testing.assert_array_equal(result.message, message)

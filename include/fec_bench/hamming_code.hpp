@@ -10,12 +10,14 @@ namespace fec_bench {
 /// syndrome is a field element whose logarithm is the error position.
 class HammingCode : public LinearBlockCode {
  public:
-  explicit HammingCode(int r, std::uint32_t primitive_poly = 0);
+  explicit HammingCode(int parity_bits, std::uint32_t primitive_poly = 0);
 
   std::string name() const override;
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
   DecodeResult decode(std::span<const Symbol> received) const override;
+
   int r() const noexcept { return locator_.m(); }
+
   int t() const override { return 1; }
 
  protected:

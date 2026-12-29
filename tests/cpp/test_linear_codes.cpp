@@ -5,7 +5,9 @@
 using namespace code_checks;
 
 TEST_CASE("Hamming codes") {
-  for (int r = 2; r <= 8; ++r) check_code(HammingCode(r));
+  for (int parity_bits = 2; parity_bits <= 8; ++parity_bits) {
+    check_code(HammingCode(parity_bits));
+  }
   check_code(HammingCode(4, 0b11001));
   REQUIRE(HammingCode(3).minimum_distance() == 3);
   REQUIRE_THROWS_AS(HammingCode(1), std::invalid_argument);
@@ -30,27 +32,34 @@ TEST_CASE("codes from arbitrary matrices") {
 
   // From H, with one redundant row.
   const HammingCode hamming(3);
-  const GFMatrix& h = hamming.parity_check_matrix();
-  std::vector<Symbol> rows(h.data());
-  for (std::size_t c = 0; c < 7; ++c) rows.push_back(h(0, c) ^ h(1, c));
+  const GFMatrix& parity_check = hamming.parity_check_matrix();
+  std::vector<Symbol> rows(parity_check.data());
+  for (std::size_t col = 0; col < 7; ++col) {
+    rows.push_back(parity_check(0, col) ^ parity_check(1, col));
+  }
   const auto from_h = LinearBlockCode::from_parity_check(GFMatrix(gf2, 4, 7, rows));
   REQUIRE(from_h->generator_matrix() == hamming.generator_matrix());
   check_code(*from_h);
 
-  REQUIRE_THROWS_AS(LinearBlockCode(GFMatrix(gf2, 2, 3, {1, 0, 1, 1, 0, 1})), std::invalid_argument);
+  REQUIRE_THROWS_AS(LinearBlockCode(GFMatrix(gf2, 2, 3, {1, 0, 1, 1, 0, 1})),
+                    std::invalid_argument);
 }
 
 TEST_CASE("matrices from polynomials describe the same code") {
-  const GaloisField gf(4);
-  const GFPoly g = GFPoly::from_roots(gf, {gf.exp(1), gf.exp(2), gf.exp(3), gf.exp(4), gf.exp(5), gf.exp(6)});
-  const auto g_sys = CyclicCode::generator_matrix_from_poly(15, g, true);
-  const auto g_raw = CyclicCode::generator_matrix_from_poly(15, g, false);
-  const auto h_sys = CyclicCode::parity_check_matrix_from_poly(15, g, true);
-  const auto h_raw = CyclicCode::parity_check_matrix_from_poly(15, g, false);
+  const GaloisField field(4);
+  const GFPoly generator = GFPoly::from_roots(
+      field, {field.exp(1), field.exp(2), field.exp(3), field.exp(4), field.exp(5), field.exp(6)});
+  const auto g_sys = CyclicCode::generator_matrix_from_poly(15, generator, true);
+  const auto g_raw = CyclicCode::generator_matrix_from_poly(15, generator, false);
+  const auto h_sys = CyclicCode::parity_check_matrix_from_poly(15, generator, true);
+  const auto h_raw = CyclicCode::parity_check_matrix_from_poly(15, generator, false);
   REQUIRE(g_raw.rref() == g_sys);
   REQUIRE(h_raw.rref() == h_sys.rref());
-  for (const auto& gm : {g_sys, g_raw})
-    for (const auto& hm : {h_sys, h_raw}) REQUIRE((gm * hm.transpose()).is_zero());
+  for (const auto& generator_matrix : {g_sys, g_raw}) {
+    for (const auto& check_matrix : {h_sys, h_raw}) {
+      REQUIRE((generator_matrix * check_matrix.transpose()).is_zero());
+    }
+  }
   REQUIRE_THROWS_AS(CyclicCode(14, GFPoly::from_binary(0b10011)), std::invalid_argument);
 }
 

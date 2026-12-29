@@ -15,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install Python, whose headers the bindings need
+        run: uv python install
+      - name: clang-format, clang-tidy and ruff
+        run: scripts/lint.sh
+
   cpp:
     name: C++ tests
     runs-on: ubuntu-24.04

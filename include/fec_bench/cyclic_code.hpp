@@ -11,28 +11,32 @@ namespace fec_bench {
 /// Used directly, it decodes with the syndrome table of LinearBlockCode.
 class CyclicCode : public LinearBlockCode {
  public:
-  CyclicCode(int n, const GFPoly& generator);
+  CyclicCode(int length, const GFPoly& generator);
 
   std::string name() const override;
-  const GFPoly& generator_poly() const noexcept { return g_poly_; }  ///< g(x), monic.
-  const GFPoly& check_poly() const noexcept { return h_poly_; }      ///< h(x) = (x^n - 1) / g(x).
+
+  const GFPoly& generator_poly() const noexcept { return generator_poly_; }  ///< g(x), monic.
+
+  const GFPoly& check_poly() const noexcept { return check_poly_; }  ///< h(x) = (x^n - 1) / g(x).
 
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
 
   /// G from g(x): systematic [I | P], or the shifts x^i g(x).
-  static GFMatrix generator_matrix_from_poly(int n, const GFPoly& g, bool systematic = true);
+  static GFMatrix generator_matrix_from_poly(int length, const GFPoly& generator,
+                                             bool systematic = true);
   /// H from g(x): systematic [P^T | I], or the shifts of the reciprocal of h(x).
-  static GFMatrix parity_check_matrix_from_poly(int n, const GFPoly& g, bool systematic = true);
+  static GFMatrix parity_check_matrix_from_poly(int length, const GFPoly& generator,
+                                                bool systematic = true);
 
  protected:
   GFMatrix build_generator_matrix() const override;
   GFMatrix build_parity_check_matrix() const override;
 
  private:
-  GFPoly g_poly_, h_poly_;
+  GFPoly generator_poly_, check_poly_;
 };
 
-/// (x^n - 1) / g(x). Throws std::invalid_argument if g does not divide x^n - 1.
-GFPoly cyclic_check_poly(int n, const GFPoly& g);
+/// (x^n - 1) / g(x). Throws std::invalid_argument if g(x) does not divide x^n - 1.
+GFPoly cyclic_check_poly(int length, const GFPoly& generator);
 
 }  // namespace fec_bench

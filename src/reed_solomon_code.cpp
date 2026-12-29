@@ -7,32 +7,35 @@ namespace fec_bench {
 
 namespace {
 
-int checked_distance(int length, int dimension) {
-  if (dimension < 1 || dimension >= length) {
-    throw std::invalid_argument("Reed-Solomon codes need 1 <= k < n");
+int checked_distance(int codeword_length, int message_length) {
+  if (message_length < 1 || message_length >= codeword_length) {
+    throw std::invalid_argument("Reed-Solomon codes need 1 <= message_length < codeword_length");
   }
-  return length - dimension + 1;
+  return codeword_length - message_length + 1;
 }
 
-GaloisField field_for_length(int length) {
-  if (length < 3 || !std::has_single_bit(static_cast<unsigned>(length) + 1u)) {
-    throw std::invalid_argument("n is not 2^m - 1: pass a field, or shorten a longer code");
+GaloisField field_for_length(int codeword_length) {
+  if (codeword_length < 3 || !std::has_single_bit(static_cast<unsigned>(codeword_length) + 1u)) {
+    throw std::invalid_argument(
+        "codeword_length is not 2^degree - 1: pass a field, or shorten a longer code");
   }
-  return GaloisField(std::bit_width(static_cast<unsigned>(length)));
+  return GaloisField(std::bit_width(static_cast<unsigned>(codeword_length)));
 }
 
 }  // namespace
 
-ReedSolomonCode::ReedSolomonCode(int length, int dimension, GaloisField field, int first_root)
-    : BCHCode(length,
-              make_generator(field, field, length, first_root, checked_distance(length, dimension)),
-              field, first_root, checked_distance(length, dimension)) {}
+ReedSolomonCode::ReedSolomonCode(int codeword_length, int message_length, GaloisField field,
+                                 int first_root)
+    : BCHCode(codeword_length,
+              make_generator(field, field, codeword_length, first_root,
+                             checked_distance(codeword_length, message_length)),
+              field, first_root, checked_distance(codeword_length, message_length)) {}
 
-ReedSolomonCode::ReedSolomonCode(int length, int dimension)
-    : ReedSolomonCode(length, dimension, field_for_length(length)) {}
+ReedSolomonCode::ReedSolomonCode(int codeword_length, int message_length)
+    : ReedSolomonCode(codeword_length, message_length, field_for_length(codeword_length)) {}
 
 std::string ReedSolomonCode::name() const {
-  return "RS(" + std::to_string(n()) + "," + std::to_string(k()) + ")";
+  return "RS(" + std::to_string(codeword_length()) + "," + std::to_string(message_length()) + ")";
 }
 
 std::vector<Symbol> ReedSolomonCode::error_values(std::span<const Symbol> syndromes,

@@ -107,7 +107,7 @@ void SquareQam::axis_llr(double sample, double noise_variance, LlrMethod method,
 std::vector<double> SquareQam::demodulate_llr(std::span<const Complex> received,
                                               double noise_variance, LlrMethod method) const {
   if (!(noise_variance > 0.0)) {
-    throw std::invalid_argument("n0 must be positive");
+    throw std::invalid_argument("noise_variance must be positive");
   }
   const auto width = static_cast<std::size_t>(bits_per_axis_);
   std::vector<double> llr(received.size() * 2 * width);

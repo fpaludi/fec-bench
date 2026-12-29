@@ -19,12 +19,13 @@ HammingCode::HammingCode(int parity_bits, std::uint32_t primitive_poly)
       locator_(parity_bits, primitive_poly) {}
 
 std::string HammingCode::name() const {
-  return "Hamming(" + std::to_string(n()) + "," + std::to_string(k()) + ")";
+  return "Hamming(" + std::to_string(codeword_length()) + "," + std::to_string(message_length()) +
+         ")";
 }
 
 GFMatrix HammingCode::build_parity_check_matrix() const {
-  const auto cols = static_cast<std::size_t>(n());
-  const auto rows = static_cast<std::size_t>(r());
+  const auto cols = static_cast<std::size_t>(codeword_length());
+  const auto rows = static_cast<std::size_t>(parity_bits());
   GFMatrix parity_check(field(), rows, cols);
   for (std::size_t col = 0; col < cols; ++col) {
     const Symbol locator = locator_.exp(static_cast<std::int64_t>(cols - 1 - col));
@@ -37,7 +38,7 @@ GFMatrix HammingCode::build_parity_check_matrix() const {
 
 Symbol HammingCode::locator_sum(std::span<const Symbol> bits) const {
   Symbol sum = 0;
-  int degree = n() - 1;
+  int degree = codeword_length() - 1;
   for (Symbol bit : bits) {
     if (bit) {
       sum ^= locator_.exp(degree);
@@ -48,21 +49,21 @@ Symbol HammingCode::locator_sum(std::span<const Symbol> bits) const {
 }
 
 std::vector<Symbol> HammingCode::encode(std::span<const Symbol> message) const {
-  check_word(message, k(), "message");
+  check_word(message, message_length(), "message");
   std::vector<Symbol> word(message.begin(), message.end());
   const Symbol parity = locator_sum(message);
-  for (int bit = r() - 1; bit >= 0; --bit) {
+  for (int bit = parity_bits() - 1; bit >= 0; --bit) {
     word.push_back((parity >> bit) & 1);
   }
   return word;
 }
 
 DecodeResult HammingCode::decode(std::span<const Symbol> received) const {
-  check_word(received, n(), "received word");
+  check_word(received, codeword_length(), "received word");
   std::vector<Symbol> word(received.begin(), received.end());
   const Symbol error_locator = locator_sum(word);
   if (error_locator != 0) {
-    word[static_cast<std::size_t>(n() - 1 - locator_.log(error_locator))] ^= 1;
+    word[static_cast<std::size_t>(codeword_length() - 1 - locator_.log(error_locator))] ^= 1;
   }
   auto message = extract_message(word);
   return {std::move(message), std::move(word), error_locator != 0 ? 1 : 0, true};

@@ -4,11 +4,12 @@
 
 namespace fec_bench {
 
-BlockCode::BlockCode(GaloisField field, int length, int dimension)
-    : field_(field), length_(length), dimension_(dimension) {
-  if (dimension < 1 || dimension > length) {
-    throw std::invalid_argument("a code needs 1 <= k <= n, got n=" + std::to_string(length) +
-                                ", k=" + std::to_string(dimension));
+BlockCode::BlockCode(GaloisField field, int codeword_length, int message_length)
+    : field_(field), codeword_length_(codeword_length), message_length_(message_length) {
+  if (message_length < 1 || message_length > codeword_length) {
+    throw std::invalid_argument(
+        "a code needs 1 <= message_length <= codeword_length, got codeword_length=" +
+        std::to_string(codeword_length) + ", message_length=" + std::to_string(message_length));
   }
 }
 
@@ -27,8 +28,8 @@ void BlockCode::check_word(std::span<const Symbol> word, int expected, const cha
 
 DecodeResult BlockCode::decode_llr(std::span<const double> llr) const {
   if (llr.size() !=
-      static_cast<std::size_t>(length_) * static_cast<std::size_t>(bits_per_symbol())) {
-    throw std::invalid_argument("expected n * bits_per_symbol LLRs");
+      static_cast<std::size_t>(codeword_length_) * static_cast<std::size_t>(bits_per_symbol())) {
+    throw std::invalid_argument("expected codeword_length * bits_per_symbol LLRs");
   }
   std::vector<Symbol> bits(llr.size());
   for (std::size_t index = 0; index < llr.size(); ++index) {

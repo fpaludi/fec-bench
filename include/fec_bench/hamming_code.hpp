@@ -16,9 +16,9 @@ class HammingCode : public LinearBlockCode {
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
   DecodeResult decode(std::span<const Symbol> received) const override;
 
-  int r() const noexcept { return locator_.m(); }
+  int parity_bits() const noexcept { return locator_.degree(); }
 
-  int t() const override { return 1; }
+  int correctable_errors() const override { return 1; }
 
  protected:
   GFMatrix build_parity_check_matrix() const override;

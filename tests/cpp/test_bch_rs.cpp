@@ -27,7 +27,7 @@ TEST(BCHCodeTest, EncodesAndDecodes) {
   check_code(BCHCode(63, 3, 0, 0));  // b = 0
   check_code(BCHCode(63, 3, 0, 5));  // wide sense
   check_code(BCHCode(21, 2));        // non-primitive length
-  ASSERT_EQ(BCHCode(255, 2).k(), 239);
+  ASSERT_EQ(BCHCode(255, 2).message_length(), 239);
   ASSERT_EQ(BCHCode(15, 3).minimum_distance(), 7);
   ASSERT_THROW(BCHCode(16, 2), std::invalid_argument);
   ASSERT_THROW(BCHCode(15, 0), std::invalid_argument);
@@ -35,12 +35,12 @@ TEST(BCHCodeTest, EncodesAndDecodes) {
 
 TEST(BCHCodeTest, GolayIsANonPrimitiveBCHCode) {
   const BCHCode golay(23, 2);
-  ASSERT_EQ(golay.k(), 12);
+  ASSERT_EQ(golay.message_length(), 12);
   ASSERT_EQ(golay.minimum_distance(), 7);
   check_code(golay);
   // Its syndrome-table decoder reaches t = 3, as the code is perfect.
   const CyclicCode table(23, golay.generator_poly());
-  ASSERT_EQ(table.t(), 3);
+  ASSERT_EQ(table.correctable_errors(), 3);
   check_code(table);
 }
 
@@ -67,7 +67,7 @@ TEST(BCHCodeTest, FromGeneratorPolyRecoversItsRoots) {
   const BCHCode reference(255, 5);
   const auto code = BCHCode::from_generator_poly(255, reference.generator_poly());
   ASSERT_EQ(code->first_root(), 1);
-  ASSERT_GE(code->t(), 5);
+  ASSERT_GE(code->correctable_errors(), 5);
   check_code(*code, 30);
 }
 
@@ -94,9 +94,9 @@ TEST(ReedSolomonCodeTest, EncodesAndDecodes) {
 TEST(ShortenedCodeTest, EncodesAndDecodes) {
   const auto mother = std::make_shared<ReedSolomonCode>(1023, 993, GaloisField(10), 0);
   const ShortenedCode kp4(mother, 479);  // IEEE 802.3 RS(544,514)
-  ASSERT_EQ(kp4.n(), 544);
-  ASSERT_EQ(kp4.k(), 514);
-  ASSERT_EQ(kp4.t(), 15);
+  ASSERT_EQ(kp4.codeword_length(), 544);
+  ASSERT_EQ(kp4.message_length(), 514);
+  ASSERT_EQ(kp4.correctable_errors(), 15);
   check_code(kp4, 3);
   check_code(ShortenedCode(std::make_shared<BCHCode>(63, 3), 20));
   ASSERT_THROW(ShortenedCode(mother, 993), std::invalid_argument);
@@ -107,12 +107,12 @@ TEST(ExtendedCodeTest, CorrectsTAndDetectsOneMore) {
   const ExtendedCode hamming(std::make_shared<HammingCode>(3));
   ASSERT_EQ(hamming.minimum_distance(), 4);
   const ExtendedCode bch(std::make_shared<BCHCode>(255, 2));
-  ASSERT_EQ(bch.n(), 256);
+  ASSERT_EQ(bch.codeword_length(), 256);
   for (const ExtendedCode* code : {&hamming, &bch}) {
     check_code(*code);
     for (int trial = 0; trial < 300; ++trial) {
-      const Word word = code->encode(random_word(code->k(), 2));
-      ASSERT_FALSE(code->decode(with_errors(word, code->t() + 1, 2)).success);
+      const Word word = code->encode(random_word(code->message_length(), 2));
+      ASSERT_FALSE(code->decode(with_errors(word, code->correctable_errors() + 1, 2)).success);
     }
   }
 }

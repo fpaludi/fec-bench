@@ -37,11 +37,11 @@ class LinearBlockCode : public BlockCode {
   /// Minimum distance by enumerating all codewords; k * bits_per_symbol <= 20.
   int minimum_distance() const;
   /// Guaranteed number of correctable symbol errors.
-  virtual int t() const;
+  virtual int correctable_errors() const;
 
  protected:
   /// For structured, systematic codes that build their matrices on demand.
-  LinearBlockCode(GaloisField field, int length, int dimension);
+  LinearBlockCode(GaloisField field, int codeword_length, int message_length);
   virtual GFMatrix build_generator_matrix() const;
   virtual GFMatrix build_parity_check_matrix() const;
   DecodeResult failure(std::span<const Symbol> received) const;

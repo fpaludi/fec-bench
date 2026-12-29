@@ -9,57 +9,59 @@ namespace fec_bench {
 namespace {
 
 /// Smallest M such that n divides 2^M - 1.
-int locator_degree(int length) {
-  if (length < 3 || length % 2 == 0) {
-    throw std::invalid_argument("binary BCH codes need an odd n >= 3");
+int locator_degree(int codeword_length) {
+  if (codeword_length < 3 || codeword_length % 2 == 0) {
+    throw std::invalid_argument("binary BCH codes need an odd codeword_length >= 3");
   }
   std::int64_t power = 1;
   for (int degree = 1; degree <= 16; ++degree) {
-    power = power * 2 % length;
+    power = power * 2 % codeword_length;
     if (power == 1) {
       return degree;
     }
   }
-  throw std::invalid_argument("n=" + std::to_string(length) +
+  throw std::invalid_argument("codeword_length=" + std::to_string(codeword_length) +
                               " needs a locator field above GF(2^16)");
 }
 
-int distance_for(int length, int capability) {
-  if (capability < 1 || 2 * capability >= length) {
-    throw std::invalid_argument("BCH codes need 1 <= t < n/2");
+int distance_for(int codeword_length, int correctable_errors) {
+  if (correctable_errors < 1 || 2 * correctable_errors >= codeword_length) {
+    throw std::invalid_argument("BCH codes need 1 <= correctable_errors < codeword_length / 2");
   }
-  return 2 * capability + 1;
+  return 2 * correctable_errors + 1;
 }
 
 }  // namespace
 
-BCHCode::BCHCode(int length, const GFPoly& generator, GaloisField locator, int first_root,
+BCHCode::BCHCode(int codeword_length, const GFPoly& generator, GaloisField locator, int first_root,
                  int distance)
-    : CyclicCode(length, generator),
+    : CyclicCode(codeword_length, generator),
       locator_(locator),
       first_root_(first_root),
       distance_(distance),
-      step_((static_cast<std::int64_t>(locator.order()) - 1) / length) {}
+      step_((static_cast<std::int64_t>(locator.order()) - 1) / codeword_length) {}
 
-BCHCode::BCHCode(int length, int capability, std::uint32_t primitive_poly, int first_root)
-    : BCHCode(length,
-              make_generator(GaloisField(1), GaloisField(locator_degree(length), primitive_poly),
-                             length, first_root, distance_for(length, capability)),
-              GaloisField(locator_degree(length), primitive_poly), first_root,
-              distance_for(length, capability)) {}
+BCHCode::BCHCode(int codeword_length, int correctable_errors, std::uint32_t primitive_poly,
+                 int first_root)
+    : BCHCode(codeword_length,
+              make_generator(
+                  GaloisField(1), GaloisField(locator_degree(codeword_length), primitive_poly),
+                  codeword_length, first_root, distance_for(codeword_length, correctable_errors)),
+              GaloisField(locator_degree(codeword_length), primitive_poly), first_root,
+              distance_for(codeword_length, correctable_errors)) {}
 
-GFPoly BCHCode::make_generator(const GaloisField& symbols, const GaloisField& locator, int length,
-                               int first_root, int distance) {
+GFPoly BCHCode::make_generator(const GaloisField& symbols, const GaloisField& locator,
+                               int codeword_length, int first_root, int distance) {
   const std::int64_t group = static_cast<std::int64_t>(locator.order()) - 1;
-  if (length < 1 || group % length) {
-    throw std::invalid_argument("n must divide 2^m - 1 of the locator field");
+  if (codeword_length < 1 || group % codeword_length) {
+    throw std::invalid_argument("codeword_length must divide 2^degree - 1 of the locator field");
   }
-  if (distance < 2 || distance > length + 1) {
+  if (distance < 2 || distance > codeword_length + 1) {
     throw std::invalid_argument("designed distance out of range");
   }
-  const std::int64_t step = group / length;
+  const std::int64_t step = group / codeword_length;
   const bool same_field = symbols == locator;
-  if (!same_field && symbols.m() != 1) {
+  if (!same_field && symbols.degree() != 1) {
     throw std::invalid_argument("the symbol field must be GF(2) or the locator field");
   }
 
@@ -80,32 +82,33 @@ GFPoly BCHCode::make_generator(const GaloisField& symbols, const GaloisField& lo
     }
     generator = generator * minimal_polynomial(locator(root));
   }
-  if (generator.degree() >= length) {
-    throw std::invalid_argument("no information symbols left: t is too large");
+  if (generator.degree() >= codeword_length) {
+    throw std::invalid_argument("no information symbols left: correctable_errors is too large");
   }
   return generator;
 }
 
-std::shared_ptr<BCHCode> BCHCode::from_generator_poly(int length, const GFPoly& generator,
+std::shared_ptr<BCHCode> BCHCode::from_generator_poly(int codeword_length, const GFPoly& generator,
                                                       std::uint32_t primitive_poly) {
-  if (generator.field().m() != 1) {
+  if (generator.field().degree() != 1) {
     throw std::invalid_argument("expected a polynomial over GF(2)");
   }
-  const GaloisField locator(locator_degree(length), primitive_poly);
-  const std::int64_t step = (static_cast<std::int64_t>(locator.order()) - 1) / length;
+  const GaloisField locator(locator_degree(codeword_length), primitive_poly);
+  const std::int64_t step = (static_cast<std::int64_t>(locator.order()) - 1) / codeword_length;
   const GFPoly lifted(locator, generator.coeffs());
 
-  std::vector<bool> is_root(static_cast<std::size_t>(length));
-  for (int index = 0; index < length; ++index) {
+  std::vector<bool> is_root(static_cast<std::size_t>(codeword_length));
+  for (int index = 0; index < codeword_length; ++index) {
     is_root[static_cast<std::size_t>(index)] = lifted.eval(locator.exp(index * step)) == 0;
   }
   // Longest cyclic run of roots; ties prefer the narrow-sense start at 1.
   int best_start = 1;
   int best_run = 0;
-  for (int offset = 0; offset < length; ++offset) {
-    const int start = (1 + offset) % length;
+  for (int offset = 0; offset < codeword_length; ++offset) {
+    const int start = (1 + offset) % codeword_length;
     int run = 0;
-    while (run < length && is_root[static_cast<std::size_t>((start + run) % length)]) {
+    while (run < codeword_length &&
+           is_root[static_cast<std::size_t>((start + run) % codeword_length)]) {
       ++run;
     }
     if (run > best_run) {
@@ -114,15 +117,16 @@ std::shared_ptr<BCHCode> BCHCode::from_generator_poly(int length, const GFPoly& 
     }
   }
   if (best_run == 0) {
-    throw std::invalid_argument("g(x) has no n-th root of unity as a root");
+    throw std::invalid_argument(
+        "the generator polynomial has no codeword_length-th root of unity as a root");
   }
   return std::shared_ptr<BCHCode>(
-      new BCHCode(length, generator, locator, best_start, best_run + 1));
+      new BCHCode(codeword_length, generator, locator, best_start, best_run + 1));
 }
 
 std::string BCHCode::name() const {
-  return "BCH(" + std::to_string(n()) + "," + std::to_string(k()) + ",t=" + std::to_string(t()) +
-         ")";
+  return "BCH(" + std::to_string(codeword_length()) + "," + std::to_string(message_length()) +
+         ",t=" + std::to_string(correctable_errors()) + ")";
 }
 
 std::vector<Symbol> BCHCode::power_sums(std::span<const Symbol> received) const {
@@ -185,8 +189,8 @@ std::vector<int> BCHCode::chien_search(const GFPoly& lambda) const {
     factor[index] = beta_pow(-static_cast<std::int64_t>(index));
   }
   std::vector<int> degrees;
-  for (int degree = 0; degree < n() && static_cast<int>(degrees.size()) < lambda.degree();
-       ++degree) {
+  for (int degree = 0;
+       degree < codeword_length() && static_cast<int>(degrees.size()) < lambda.degree(); ++degree) {
     Symbol sum = 0;  // Lambda(beta^-degree)
     for (std::size_t index = 0; index < terms; ++index) {
       sum ^= term[index];
@@ -205,7 +209,7 @@ std::vector<Symbol> BCHCode::error_values(std::span<const Symbol>, const GFPoly&
 }
 
 DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
-  check_word(received, n(), "received word");
+  check_word(received, codeword_length(), "received word");
   const auto syndromes = power_sums(received);
   std::vector<Symbol> word(received.begin(), received.end());
   if (std::all_of(syndromes.begin(), syndromes.end(), [](Symbol symbol) { return symbol == 0; })) {
@@ -213,7 +217,7 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   }
 
   const auto [lambda, error_count] = berlekamp_massey(locator_, syndromes);
-  if (error_count > t() || lambda.degree() != error_count) {
+  if (error_count > correctable_errors() || lambda.degree() != error_count) {
     return failure(received);
   }
   const auto degrees = chien_search(lambda);
@@ -236,7 +240,7 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   }
 
   for (std::size_t error = 0; error < degrees.size(); ++error) {
-    word[static_cast<std::size_t>(n() - 1 - degrees[error])] ^= values[error];
+    word[static_cast<std::size_t>(codeword_length() - 1 - degrees[error])] ^= values[error];
   }
   auto message = extract_message(word);
   return {std::move(message), std::move(word), error_count, true};

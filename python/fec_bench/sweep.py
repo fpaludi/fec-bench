@@ -1,0 +1,216 @@
+"""SNR sweeps: one Monte Carlo run per point, with confidence intervals."""
+
+from __future__ import annotations
+
+import csv
+import math
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+
+from . import _core
+from .theory import uncoded_ber
+
+Interval = tuple[float, float]
+
+_DEMAPPERS = {
+    "hard": _core.Demapper.HARD,
+    "llr": _core.Demapper.LLR_EXACT,
+    "llr-maxlog": _core.Demapper.LLR_MAX_LOG,
+}
+_Z95 = 1.959963984540054
+
+
+def _wilson(errors: int, trials: int) -> Interval:
+    """95% Wilson score interval of a proportion."""
+    if trials == 0:
+        return 0.0, 1.0
+    p, z2 = errors / trials, _Z95**2
+    center = (p + z2 / (2 * trials)) / (1 + z2 / trials)
+    half = _Z95 / (1 + z2 / trials) * math.sqrt(p * (1 - p) / trials + z2 / (4 * trials**2))
+    return (0.0 if errors == 0 else max(center - half, 0.0)), min(center + half, 1.0)
+
+
+@dataclass(frozen=True)
+class SweepPoint:
+    """Error counts at one SNR, and the rates derived from them."""
+
+    eb_n0_db: float
+    es_n0_db: float
+    frames: int
+    frame_errors: int
+    undetected_errors: int
+    info_bits: int
+    info_bit_errors: int
+    info_bit_errors_sq: int
+    channel_bits: int
+    channel_bit_errors: int
+
+    @property
+    def pre_fec_ber(self) -> float:
+        return self.channel_bit_errors / self.channel_bits
+
+    @property
+    def post_fec_ber(self) -> float:
+        return self.info_bit_errors / self.info_bits
+
+    @property
+    def fer(self) -> float:
+        return self.frame_errors / self.frames
+
+    @property
+    def fer_ci(self) -> Interval:
+        """95% interval of the FER."""
+        return _wilson(self.frame_errors, self.frames)
+
+    @property
+    def post_fec_ber_ci(self) -> Interval:
+        """95% interval of the post-FEC BER.
+
+        Bit errors after decoding come in bursts, one per failed frame, so the
+        spread is estimated between frames. Treating bits as independent would
+        give intervals that are too narrow. With no errors, the upper limit is
+        that of the FER, which bounds the BER.
+        """
+        if self.frame_errors == 0:
+            return 0.0, self.fer_ci[1]
+        mean = self.info_bit_errors / self.frames
+        variance = max(self.info_bit_errors_sq / self.frames - mean**2, 0.0)
+        half = _Z95 * math.sqrt(variance / self.frames)
+        bits_per_frame = self.info_bits / self.frames
+        return max(mean - half, 0.0) / bits_per_frame, (mean + half) / bits_per_frame
+
+
+@dataclass
+class SweepResult:
+    """The points of a sweep, and what produced them."""
+
+    code: str
+    modulation: str
+    n: int
+    k: int
+    bits_per_modulation_symbol: int
+    demapper: str
+    min_frame_errors: int
+    max_info_bits: int
+    seed: int
+    points: list[SweepPoint] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        return f"{self.code}, {self.modulation}"
+
+    def snr_at(self, ber: float) -> float:
+        """Eb/N0 in dB where the post-FEC BER crosses `ber`.
+
+        Interpolates log10(BER) linearly between points and never extrapolates:
+        raises ValueError if the sweep does not cross `ber`.
+        """
+        if not 0 < ber < 1:
+            raise ValueError("ber must be between 0 and 1")
+        measured = sorted((p.eb_n0_db, p.post_fec_ber) for p in self.points if p.info_bit_errors)
+        for (x0, y0), (x1, y1) in zip(measured, measured[1:]):
+            if y0 >= ber >= y1 and y0 > y1:
+                fraction = math.log(y0 / ber) / math.log(y0 / y1)
+                return x0 + fraction * (x1 - x0)
+        raise ValueError(f"the sweep does not cross a BER of {ber:g}")
+
+    def net_coding_gain(self, ber: float) -> float:
+        """Eb/N0 saved at `ber` against the uncoded modulation, in dB."""
+        coded = self.snr_at(ber)
+        bits = self.bits_per_modulation_symbol
+        low, high = -20.0, 40.0
+        for _ in range(100):  # the uncoded curve is decreasing: bisect
+            middle = (low + high) / 2
+            above = uncoded_ber(middle + 10 * math.log10(bits), bits) > ber
+            low, high = (middle, high) if above else (low, middle)
+        return low - coded
+
+    def to_csv(self, path: str | Path) -> None:
+        """One row per point. Derived rates are written too, for other tools."""
+        setup = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "points"}
+        rows = [
+            {**setup, **asdict(p), "pre_fec_ber": p.pre_fec_ber, "post_fec_ber": p.post_fec_ber,
+             "post_fec_ber_low": p.post_fec_ber_ci[0], "post_fec_ber_high": p.post_fec_ber_ci[1],
+             "fer": p.fer}
+            for p in self.points
+        ]
+        if not rows:
+            raise ValueError("the sweep has no points")
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+    @classmethod
+    def from_csv(cls, path: str | Path) -> SweepResult:
+        with Path(path).open(newline="") as file:
+            rows = list(csv.DictReader(file))
+        if not rows:
+            raise ValueError(f"{path} has no points")
+        text = {"code", "modulation", "demapper"}
+        setup = {f.name: rows[0][f.name] if f.name in text else int(rows[0][f.name])
+                 for f in fields(cls) if f.name != "points"}
+        points = [
+            SweepPoint(**{f.name: (float if f.name.endswith("_db") else int)(row[f.name])
+                          for f in fields(SweepPoint)})
+            for row in rows
+        ]
+        return cls(**setup, points=points)
+
+
+def sweep(
+    code: _core.BlockCode,
+    modulation: _core.Modulation,
+    snr_db: Iterable[float],
+    *,
+    snr: Literal["ebn0", "esn0"] = "ebn0",
+    min_frame_errors: int = 100,
+    max_info_bits: int = 100_000_000,
+    seed: int = 0,
+    threads: int = 0,
+    demapper: Literal["hard", "llr", "llr-maxlog"] = "hard",
+    verbose: bool = False,
+) -> SweepResult:
+    """Measure pre- and post-FEC error rates over a range of SNRs.
+
+    Each point runs until `min_frame_errors` frames are wrong or `max_info_bits`
+    information bits were sent, whichever comes first. `snr_db` is Eb/N0 per
+    information bit by default, or Es/N0 with snr="esn0".
+
+    Every point has its own noise, derived from `seed` and its index. The same
+    arguments give the same counts, whatever the number of threads.
+    """
+    if snr not in ("ebn0", "esn0"):
+        raise ValueError("snr must be 'ebn0' or 'esn0'")
+    if demapper not in _DEMAPPERS:
+        raise ValueError(f"demapper must be one of {', '.join(_DEMAPPERS)}")
+    result = SweepResult(
+        code=code.name, modulation=modulation.name, n=code.n, k=code.k,
+        bits_per_modulation_symbol=modulation.bits_per_symbol, demapper=demapper,
+        min_frame_errors=int(min_frame_errors), max_info_bits=int(max_info_bits), seed=int(seed),
+    )
+    link = (code.rate, modulation.bits_per_symbol)
+    for index, value in enumerate(snr_db):
+        value = float(value)
+        es_n0_db = value if snr == "esn0" else _core.ebn0_to_esn0_db(value, *link)
+        eb_n0_db = value if snr == "ebn0" else _core.esn0_to_ebn0_db(value, *link)
+        point_seed = int(np.random.SeedSequence([result.seed, index]).generate_state(1, np.uint64)[0])
+        counts = _core.simulate(
+            code, modulation, es_n0_db, min_frame_errors=result.min_frame_errors,
+            max_info_bits=result.max_info_bits, seed=point_seed, threads=threads,
+            demapper=_DEMAPPERS[demapper],
+        )
+        names = [f.name for f in fields(SweepPoint) if not f.name.endswith("_db")]
+        point = SweepPoint(eb_n0_db, es_n0_db, **{name: getattr(counts, name) for name in names})
+        result.points.append(point)
+        if verbose:
+            print(f"{result.label}  Eb/N0 {eb_n0_db:6.2f} dB  pre-FEC {point.pre_fec_ber:.2e}  "
+                  f"post-FEC {point.post_fec_ber:.2e}  frame errors {point.frame_errors}/{point.frames}",
+                  flush=True)
+    return result

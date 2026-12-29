@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Forward error correction codes in C++ with Python interfaces, and BER vs SNR benchmarking"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26"]
+dependencies = ["numpy>=1.26", "matplotlib>=3.8"]
 
 [dependency-groups]
 # numba, used by galois, does not work with the newest NumPy releases yet.

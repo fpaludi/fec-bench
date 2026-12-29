@@ -36,8 +36,20 @@ def plot_ber(
     triangle at their 95% upper limit. BER plots leave them out, as the only safe
     limit there is the FER, far above the true BER.
 
-    `pre_fec` adds the channel BER of each sweep as a thin dotted line. `uncoded`
-    adds the theory curve of each modulation.
+    Args:
+        results: One sweep or several, up to eight.
+        metric: Whether to plot the BER or the frame error rate.
+        pre_fec: Whether to add the channel BER of each sweep, as a thin dotted line.
+        uncoded: Whether to add the theory curve of each modulation. BER plots only.
+        axes: Axes to draw on. By default, those of a new figure.
+        title: Title of the plot.
+
+    Returns:
+        The axes with the plot.
+
+    Raises:
+        ValueError: If there is nothing to plot, there are too many sweeps, or the
+            metric is not valid.
     """
     import matplotlib.pyplot as plt  # noqa: PLC0415 - slow, and only plots need it
 

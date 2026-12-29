@@ -26,7 +26,15 @@ _Z95 = 1.959963984540054
 
 
 def _wilson(errors: int, trials: int) -> Interval:
-    """95% Wilson score interval of a proportion."""
+    """95% Wilson score interval of a proportion.
+
+    Args:
+        errors: Number of errors.
+        trials: Number of trials.
+
+    Returns:
+        The lower and upper limits.
+    """
     if trials == 0:
         return 0.0, 1.0
     rate, z_sq = errors / trials, _Z95**2
@@ -38,7 +46,20 @@ def _wilson(errors: int, trials: int) -> Interval:
 
 @dataclass(frozen=True)
 class SweepPoint:
-    """Error counts at one SNR, and the rates derived from them."""
+    """Error counts at one SNR, and the rates derived from them.
+
+    Attributes:
+        eb_n0_db: Eb/N0 per information bit, in dB.
+        es_n0_db: Es/N0 per modulation symbol, in dB.
+        frames: Codewords sent.
+        frame_errors: Frames with a wrong message.
+        undetected_errors: Wrong frames that the decoder reported as good.
+        info_bits: Message bits sent.
+        info_bit_errors: Wrong message bits after decoding.
+        info_bit_errors_sq: Sum over the frames of their message bit errors squared.
+        channel_bits: Codeword bits sent.
+        channel_bit_errors: Wrong codeword bits before decoding.
+    """
 
     eb_n0_db: float
     es_n0_db: float
@@ -91,7 +112,20 @@ class SweepPoint:
 
 @dataclass
 class SweepResult:
-    """The points of a sweep, and what produced them."""
+    """The points of a sweep, and what produced them.
+
+    Attributes:
+        code: Name of the code.
+        modulation: Name of the modulation.
+        codeword_length: Code symbols per codeword.
+        message_length: Code symbols per message.
+        bits_per_modulation_symbol: Bits per modulation symbol.
+        demapper: Demapper used, as given to `sweep`.
+        min_frame_errors: Frame errors after which a point stops.
+        max_info_bits: Message bits after which a point stops.
+        seed: Seed of the sweep.
+        points: One entry per SNR.
+    """
 
     code: str
     modulation: str
@@ -110,10 +144,18 @@ class SweepResult:
         return f"{self.code}, {self.modulation}"
 
     def snr_at(self, ber: float) -> float:
-        """Eb/N0 in dB where the post-FEC BER crosses `ber`.
+        """Find the Eb/N0 where the post-FEC BER crosses a target.
 
-        Interpolates log10(BER) linearly between points and never extrapolates:
-        raises ValueError if the sweep does not cross `ber`.
+        Interpolates log10(BER) linearly between points and never extrapolates.
+
+        Args:
+            ber: Target BER, between 0 and 1.
+
+        Returns:
+            The Eb/N0 in dB.
+
+        Raises:
+            ValueError: If the target is out of range or the sweep does not cross it.
         """
         if not 0 < ber < 1:
             raise ValueError("ber must be between 0 and 1")
@@ -127,7 +169,17 @@ class SweepResult:
         raise ValueError(f"the sweep does not cross a BER of {ber:g}")
 
     def net_coding_gain(self, ber: float) -> float:
-        """Eb/N0 saved at `ber` against the uncoded modulation, in dB."""
+        """Compute the Eb/N0 saved against the uncoded modulation.
+
+        Args:
+            ber: Target BER, between 0 and 1.
+
+        Returns:
+            The gain in dB. The rate loss of the code is already discounted.
+
+        Raises:
+            ValueError: If `snr_at` fails, or the modulation is not QPSK or 16-QAM.
+        """
         coded = self.snr_at(ber)
         bits = self.bits_per_modulation_symbol
         low, high = -20.0, 40.0
@@ -138,7 +190,16 @@ class SweepResult:
         return low - coded
 
     def to_csv(self, path: str | Path) -> None:
-        """One row per point. Derived rates are written too, for other tools."""
+        """Write one row per point.
+
+        The derived rates are written too, for other tools.
+
+        Args:
+            path: File to write. Missing folders are created.
+
+        Raises:
+            ValueError: If the sweep has no points.
+        """
         setup = {
             item.name: getattr(self, item.name) for item in fields(self) if item.name != "points"
         }
@@ -165,7 +226,17 @@ class SweepResult:
 
     @classmethod
     def from_csv(cls, path: str | Path) -> SweepResult:
-        """Read a file written by `to_csv`."""
+        """Read a file written by `to_csv`.
+
+        Args:
+            path: File to read.
+
+        Returns:
+            The sweep, equal to the one that was written.
+
+        Raises:
+            ValueError: If the file has no points.
+        """
         with Path(path).open(newline="") as file:
             rows = list(csv.DictReader(file))
         if not rows:
@@ -199,11 +270,28 @@ def sweep(
     """Measure pre- and post-FEC error rates over a range of SNRs.
 
     Each point runs until `min_frame_errors` frames are wrong or `max_info_bits`
-    information bits were sent, whichever comes first. `snr_db` is Eb/N0 per
-    information bit by default, or Es/N0 with snr="esn0".
+    information bits were sent, whichever comes first.
 
     Every point has its own noise, derived from `seed` and its index. The same
     arguments give the same counts, whatever the number of threads.
+
+    Args:
+        code: Code to test.
+        modulation: Modulation to use.
+        snr_db: SNR of each point, in dB.
+        snr: Meaning of `snr_db`: Eb/N0 per information bit, or Es/N0.
+        min_frame_errors: Frame errors after which a point stops.
+        max_info_bits: Information bits after which a point stops.
+        seed: Seed of the messages and the noise.
+        threads: Number of threads. Zero uses every hardware thread.
+        demapper: What the decoder receives: hard decisions, exact LLRs or max-log LLRs.
+        verbose: Whether to print each point when it is done.
+
+    Returns:
+        The error counts of every point.
+
+    Raises:
+        ValueError: If an option is not valid.
     """
     if snr not in ("ebn0", "esn0"):
         raise ValueError("snr must be 'ebn0' or 'esn0'")

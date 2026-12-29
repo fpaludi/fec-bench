@@ -18,7 +18,9 @@ class AwgnChannel {
   explicit AwgnChannel(double es_n0_db, std::uint64_t seed = 0);
 
   double es_n0_db() const noexcept { return es_n0_db_; }
-  double n0() const noexcept { return n0_; }
+
+  double n0() const noexcept { return noise_variance_; }
+
   void set_es_n0_db(double es_n0_db);
   void reseed(std::uint64_t seed);
 
@@ -26,7 +28,7 @@ class AwgnChannel {
   std::vector<Complex> transmit(std::span<const Complex> symbols);
 
  private:
-  double es_n0_db_ = 0.0, n0_ = 1.0;
+  double es_n0_db_ = 0.0, noise_variance_ = 1.0;
   std::mt19937_64 rng_;
   std::normal_distribution<double> normal_{0.0, 1.0};
 };

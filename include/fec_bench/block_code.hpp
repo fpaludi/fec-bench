@@ -27,10 +27,14 @@ class BlockCode {
   BlockCode(const BlockCode&) = delete;
   BlockCode& operator=(const BlockCode&) = delete;
 
-  int n() const noexcept { return n_; }
-  int k() const noexcept { return k_; }
-  double rate() const noexcept { return static_cast<double>(k_) / n_; }
+  int n() const noexcept { return length_; }
+
+  int k() const noexcept { return dimension_; }
+
+  double rate() const noexcept { return static_cast<double>(dimension_) / length_; }
+
   const GaloisField& field() const noexcept { return field_; }  ///< Symbol alphabet.
+
   int bits_per_symbol() const noexcept { return field_.m(); }
 
   virtual std::string name() const = 0;
@@ -44,12 +48,12 @@ class BlockCode {
   virtual DecodeResult decode_llr(std::span<const double> llr) const;
 
  protected:
-  BlockCode(GaloisField field, int n, int k);
+  BlockCode(GaloisField field, int length, int dimension);
   void check_word(std::span<const Symbol> word, int expected, const char* what) const;
 
  private:
   GaloisField field_;
-  int n_, k_;
+  int length_, dimension_;
 };
 
 /// Symbols to bits and back, most significant bit first.

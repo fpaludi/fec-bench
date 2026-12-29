@@ -28,9 +28,9 @@ class Modulation {
   /// Nearest-point decisions.
   virtual std::vector<Symbol> demodulate_hard(std::span<const Complex> received) const = 0;
   /// LLR = log(P(b=0|y) / P(b=1|y)) for equally likely bits: positive means 0.
-  /// `n0` is the total complex noise variance, E|noise|^2.
-  virtual std::vector<double> demodulate_llr(std::span<const Complex> received, double n0,
-                                             LlrMethod method) const = 0;
+  /// `noise_variance` is N0, the total over I and Q: E|noise|^2.
+  virtual std::vector<double> demodulate_llr(std::span<const Complex> received,
+                                             double noise_variance, LlrMethod method) const = 0;
   /// Constellation points indexed by label, the first bit being the MSB.
   std::vector<Complex> constellation() const;
 };
@@ -43,14 +43,16 @@ class SquareQam : public Modulation {
   explicit SquareQam(int bits_per_axis);
 
   std::string name() const override;
+
   int bits_per_symbol() const override { return 2 * bits_per_axis_; }
+
   std::vector<Complex> modulate(std::span<const Symbol> bits) const override;
   std::vector<Symbol> demodulate_hard(std::span<const Complex> received) const override;
-  std::vector<double> demodulate_llr(std::span<const Complex> received, double n0,
+  std::vector<double> demodulate_llr(std::span<const Complex> received, double noise_variance,
                                      LlrMethod method) const override;
 
  private:
-  void axis_llr(double y, double n0, LlrMethod method, double* out) const;
+  void axis_llr(double sample, double noise_variance, LlrMethod method, double* out) const;
   int bits_per_axis_;
   double scale_;                // half the distance between neighbouring levels
   std::vector<double> levels_;  // amplitude by Gray label

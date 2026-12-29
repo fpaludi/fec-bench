@@ -14,14 +14,22 @@ class GFMatrix {
  public:
   GFMatrix(GaloisField field, std::size_t rows, std::size_t cols);
   GFMatrix(GaloisField field, std::size_t rows, std::size_t cols, std::vector<Symbol> data);
-  static GFMatrix identity(GaloisField field, std::size_t n);
+  static GFMatrix identity(GaloisField field, std::size_t size);
 
   const GaloisField& field() const noexcept { return field_; }
+
   std::size_t rows() const noexcept { return rows_; }
+
   std::size_t cols() const noexcept { return cols_; }
-  Symbol& operator()(std::size_t r, std::size_t c) noexcept { return data_[r * cols_ + c]; }
-  Symbol operator()(std::size_t r, std::size_t c) const noexcept { return data_[r * cols_ + c]; }
-  std::span<const Symbol> row(std::size_t r) const { return {data_.data() + r * cols_, cols_}; }
+
+  Symbol& operator()(std::size_t row, std::size_t col) noexcept { return data_[row * cols_ + col]; }
+
+  Symbol operator()(std::size_t row, std::size_t col) const noexcept {
+    return data_[row * cols_ + col];
+  }
+
+  std::span<const Symbol> row(std::size_t row) const { return {data_.data() + row * cols_, cols_}; }
+
   const std::vector<Symbol>& data() const noexcept { return data_; }
 
   GFMatrix transpose() const;
@@ -33,13 +41,15 @@ class GFMatrix {
   GFMatrix null_space() const;  ///< Rows are a basis of {x : A x^T = 0}.
   bool is_zero() const noexcept;
 
-  std::vector<Symbol> multiply(std::span<const Symbol> x) const;       ///< A x^T
-  std::vector<Symbol> left_multiply(std::span<const Symbol> u) const;  ///< u A
+  std::vector<Symbol> multiply(std::span<const Symbol> input) const;       ///< A input^T
+  std::vector<Symbol> left_multiply(std::span<const Symbol> input) const;  ///< input A
 
-  friend GFMatrix operator+(const GFMatrix& a, const GFMatrix& b);
-  friend GFMatrix operator*(const GFMatrix& a, const GFMatrix& b);
-  friend bool operator==(const GFMatrix& a, const GFMatrix& b) noexcept {
-    return a.field_ == b.field_ && a.rows_ == b.rows_ && a.cols_ == b.cols_ && a.data_ == b.data_;
+  friend GFMatrix operator+(const GFMatrix& left, const GFMatrix& right);
+  friend GFMatrix operator*(const GFMatrix& left, const GFMatrix& right);
+
+  friend bool operator==(const GFMatrix& left, const GFMatrix& right) noexcept {
+    return left.field_ == right.field_ && left.rows_ == right.rows_ && left.cols_ == right.cols_ &&
+           left.data_ == right.data_;
   }
 
  private:

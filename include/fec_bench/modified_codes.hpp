@@ -8,13 +8,15 @@ namespace fec_bench {
 /// symbols are zero, with those symbols not transmitted.
 class ShortenedCode : public LinearBlockCode {
  public:
-  ShortenedCode(std::shared_ptr<const LinearBlockCode> base, int s);
+  ShortenedCode(std::shared_ptr<const LinearBlockCode> base, int shortened_by);
 
   std::string name() const override;
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
   /// Fails if the base decoder places an error in a symbol that was not sent.
   DecodeResult decode(std::span<const Symbol> received) const override;
+
   int t() const override { return base_->t(); }
+
   const LinearBlockCode& base() const noexcept { return *base_; }
 
  protected:
@@ -23,7 +25,7 @@ class ShortenedCode : public LinearBlockCode {
 
  private:
   std::shared_ptr<const LinearBlockCode> base_;
-  int s_;
+  int shortened_by_;
 };
 
 /// (n+1, k) code: a systematic code plus one symbol that makes the sum of all
@@ -36,7 +38,9 @@ class ExtendedCode : public LinearBlockCode {
   std::string name() const override;
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
   DecodeResult decode(std::span<const Symbol> received) const override;
-  int t() const override { return t_; }
+
+  int t() const override { return capability_; }
+
   const LinearBlockCode& base() const noexcept { return *base_; }
 
  protected:
@@ -45,7 +49,7 @@ class ExtendedCode : public LinearBlockCode {
 
  private:
   std::shared_ptr<const LinearBlockCode> base_;
-  int t_;
+  int capability_;
 };
 
 }  // namespace fec_bench

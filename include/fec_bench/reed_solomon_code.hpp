@@ -10,9 +10,9 @@ namespace fec_bench {
 /// distance is n-k+1. For other lengths, wrap it in ShortenedCode.
 class ReedSolomonCode : public BCHCode {
  public:
-  ReedSolomonCode(int n, int k, GaloisField field, int b = 1);
+  ReedSolomonCode(int length, int dimension, GaloisField field, int first_root = 1);
   /// Uses the default field with 2^m - 1 = n.
-  ReedSolomonCode(int n, int k);
+  ReedSolomonCode(int length, int dimension);
 
   std::string name() const override;
 

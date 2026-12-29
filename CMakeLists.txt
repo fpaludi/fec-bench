@@ -18,6 +18,10 @@ add_library(fec_bench_core STATIC
   src/galois_field.cpp
   src/gf_poly.cpp
   src/gf_matrix.cpp
+  src/block_code.cpp
+  src/linear_block_code.cpp
+  src/hamming_code.cpp
+  src/cyclic_code.cpp
 )
 target_include_directories(fec_bench_core PUBLIC include)
 target_compile_options(fec_bench_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -32,7 +36,8 @@ if(FEC_BENCH_BUILD_TESTS)
   FetchContent_MakeAvailable(Catch2)
   enable_testing()
   add_executable(fec_bench_tests
-    tests/cpp/test_galois.cpp)
+    tests/cpp/test_galois.cpp
+    tests/cpp/test_linear_codes.cpp)
   target_link_libraries(fec_bench_tests PRIVATE fec_bench_core Catch2::Catch2WithMain)
   target_compile_options(fec_bench_tests PRIVATE -Wall -Wextra)
   include(${Catch2_SOURCE_DIR}/extras/Catch.cmake)

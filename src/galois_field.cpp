@@ -10,104 +10,136 @@
 
 namespace fec_bench {
 
-std::uint32_t GaloisField::default_primitive_poly(int m) {
+std::uint32_t GaloisField::default_primitive_poly(int degree) {
   static constexpr std::array<std::uint32_t, 17> kDefaults = {
-      0,     0x3,   0x7,   0xB,    0x13,   0x25,   0x43,   0x89,  0x11D,
+      0,     0x3,   0x7,   0xB,    0x13,   0x25,   0x43,   0x89,   0x11D,
       0x211, 0x409, 0x805, 0x1053, 0x201B, 0x4443, 0x8003, 0x1100B};
-  if (m < 1 || m > 16) throw std::invalid_argument("GF(2^m) requires 1 <= m <= 16");
-  return kDefaults[static_cast<std::size_t>(m)];
+  if (degree < 1 || degree > 16) {
+    throw std::invalid_argument("GF(2^m) requires 1 <= m <= 16");
+  }
+  return kDefaults[static_cast<std::size_t>(degree)];
 }
 
-const GaloisField::Tables* GaloisField::tables_for(int m, std::uint32_t poly) {
+const GaloisField::Tables* GaloisField::tables_for(int degree, std::uint32_t poly) {
   static std::mutex mutex;
   static std::map<std::pair<int, std::uint32_t>, std::unique_ptr<const Tables>> registry;
 
   const std::lock_guard lock(mutex);
-  auto& slot = registry[{m, poly}];
-  if (slot) return slot.get();
+  auto& slot = registry[{degree, poly}];
+  if (slot) {
+    return slot.get();
+  }
 
-  const std::uint32_t q = 1u << m;
-  auto t = std::make_unique<Tables>();
-  t->m = m;
-  t->q = q;
-  t->poly = poly;
-  t->exp.resize(2 * (q - 1));
-  t->log.assign(q, 0);
+  const std::uint32_t order = 1u << degree;
+  auto tables = std::make_unique<Tables>();
+  tables->degree = degree;
+  tables->order = order;
+  tables->poly = poly;
+  tables->exp.resize(2 * (order - 1));
+  tables->log.assign(order, 0);
 
   // Walk 1, a, a^2, ... The polynomial is primitive iff the walk visits all
   // q-1 non-zero elements before returning to 1.
-  std::uint32_t x = 1;
-  for (std::uint32_t i = 0; i < q - 1; ++i) {
-    if (i > 0 && x <= 1) throw std::invalid_argument("polynomial is not primitive");
-    t->exp[i] = t->exp[i + q - 1] = static_cast<Symbol>(x);
-    t->log[x] = i;
-    x <<= 1;
-    if (x & q) x ^= poly;
+  std::uint32_t element = 1;
+  for (std::uint32_t power = 0; power < order - 1; ++power) {
+    if (power > 0 && element <= 1) {
+      throw std::invalid_argument("polynomial is not primitive");
+    }
+    tables->exp[power] = tables->exp[power + order - 1] = static_cast<Symbol>(element);
+    tables->log[element] = power;
+    element <<= 1;
+    if (element & order) {
+      element ^= poly;
+    }
   }
-  if (x != 1) throw std::invalid_argument("polynomial is not primitive");
-  slot = std::move(t);
+  if (element != 1) {
+    throw std::invalid_argument("polynomial is not primitive");
+  }
+  slot = std::move(tables);
   return slot.get();
 }
 
-GaloisField::GaloisField(int m, std::uint32_t primitive_poly) : tables_(nullptr) {
-  const std::uint32_t fallback = default_primitive_poly(m);  // validates m
-  if (primitive_poly == 0) primitive_poly = fallback;
-  if ((primitive_poly >> m) != 1)
-    throw std::invalid_argument("primitive polynomial must have degree m");
-  tables_ = tables_for(m, primitive_poly);
-}
-
-Symbol GaloisField::inv(Symbol a) const {
-  if (a == 0) throw std::domain_error("zero has no inverse");
-  return tables_->exp[tables_->q - 1 - tables_->log[a]];
-}
-
-Symbol GaloisField::div(Symbol a, Symbol b) const { return mul(a, inv(b)); }
-
-Symbol GaloisField::pow(Symbol a, std::int64_t e) const {
-  if (a == 0) {
-    if (e < 0) throw std::domain_error("zero has no inverse");
-    return e == 0 ? 1 : 0;
+GaloisField::GaloisField(int degree, std::uint32_t primitive_poly) : tables_(nullptr) {
+  const std::uint32_t fallback = default_primitive_poly(degree);  // validates the degree
+  if (primitive_poly == 0) {
+    primitive_poly = fallback;
   }
-  const std::int64_t group = tables_->q - 1;
-  return exp((e % group) * static_cast<std::int64_t>(tables_->log[a]));
+  if ((primitive_poly >> degree) != 1) {
+    throw std::invalid_argument("primitive polynomial must have degree m");
+  }
+  tables_ = tables_for(degree, primitive_poly);
 }
 
-int GaloisField::log(Symbol a) const {
-  if (a == 0) throw std::domain_error("log of zero is undefined");
-  return static_cast<int>(tables_->log[a]);
+Symbol GaloisField::inv(Symbol value) const {
+  if (value == 0) {
+    throw std::domain_error("zero has no inverse");
+  }
+  return tables_->exp[tables_->order - 1 - tables_->log[value]];
 }
 
-Symbol GaloisField::exp(std::int64_t e) const noexcept {
-  const std::int64_t group = tables_->q - 1;
-  e %= group;
-  return tables_->exp[static_cast<std::size_t>(e < 0 ? e + group : e)];
+Symbol GaloisField::div(Symbol dividend, Symbol divisor) const {
+  return mul(dividend, inv(divisor));
 }
 
-GFElement GaloisField::operator()(std::uint32_t value) const { return {*this, value}; }
-GFElement GaloisField::alpha() const { return {*this, exp(1)}; }
+Symbol GaloisField::pow(Symbol base, std::int64_t exponent) const {
+  if (base == 0) {
+    if (exponent < 0) {
+      throw std::domain_error("zero has no inverse");
+    }
+    return exponent == 0 ? 1 : 0;
+  }
+  const std::int64_t group = tables_->order - 1;
+  return exp((exponent % group) * static_cast<std::int64_t>(tables_->log[base]));
+}
+
+int GaloisField::log(Symbol value) const {
+  if (value == 0) {
+    throw std::domain_error("log of zero is undefined");
+  }
+  return static_cast<int>(tables_->log[value]);
+}
+
+Symbol GaloisField::exp(std::int64_t exponent) const noexcept {
+  const std::int64_t group = tables_->order - 1;
+  exponent %= group;
+  return tables_->exp[static_cast<std::size_t>(exponent < 0 ? exponent + group : exponent)];
+}
+
+GFElement GaloisField::operator()(std::uint32_t value) const {
+  return {*this, value};
+}
+
+GFElement GaloisField::alpha() const {
+  return {*this, exp(1)};
+}
 
 std::string GaloisField::to_string() const {
   std::string terms;
-  for (int i = m(); i >= 0; --i) {
-    if (!((primitive_poly() >> i) & 1u)) continue;
-    if (!terms.empty()) terms += " + ";
-    terms += i == 0 ? "1" : i == 1 ? "x" : "x^" + std::to_string(i);
+  for (int power = m(); power >= 0; --power) {
+    if (!((primitive_poly() >> power) & 1u)) {
+      continue;
+    }
+    if (!terms.empty()) {
+      terms += " + ";
+    }
+    terms += power == 0 ? "1" : power == 1 ? "x" : "x^" + std::to_string(power);
   }
   return "GF(2^" + std::to_string(m()) + ", " + terms + ")";
 }
 
-void require_same_field(const GaloisField& a, const GaloisField& b) {
-  if (!(a == b))
-    throw std::invalid_argument("operands belong to different fields: " + a.to_string() +
-                                " and " + b.to_string());
+void require_same_field(const GaloisField& left, const GaloisField& right) {
+  if (!(left == right)) {
+    throw std::invalid_argument("operands belong to different fields: " + left.to_string() +
+                                " and " + right.to_string());
+  }
 }
 
 GFElement::GFElement(GaloisField field, std::uint32_t value)
     : field_(field), value_(static_cast<Symbol>(value)) {
-  if (!field.contains(value))
+  if (!field.contains(value)) {
     throw std::invalid_argument(std::to_string(value) + " is not an element of " +
                                 field.to_string());
+  }
 }
 
 int GFElement::multiplicative_order() const {
@@ -115,18 +147,23 @@ int GFElement::multiplicative_order() const {
   return group / std::gcd(group, log());
 }
 
-GFElement operator+(const GFElement& a, const GFElement& b) {
-  require_same_field(a.field_, b.field_);
-  return {a.field_, GaloisField::add(a.value_, b.value_)};
+GFElement operator+(const GFElement& left, const GFElement& right) {
+  require_same_field(left.field_, right.field_);
+  return {left.field_, GaloisField::add(left.value_, right.value_)};
 }
-GFElement operator-(const GFElement& a, const GFElement& b) { return a + b; }
-GFElement operator*(const GFElement& a, const GFElement& b) {
-  require_same_field(a.field_, b.field_);
-  return {a.field_, a.field_.mul(a.value_, b.value_)};
+
+GFElement operator-(const GFElement& left, const GFElement& right) {
+  return left + right;
 }
-GFElement operator/(const GFElement& a, const GFElement& b) {
-  require_same_field(a.field_, b.field_);
-  return {a.field_, a.field_.div(a.value_, b.value_)};
+
+GFElement operator*(const GFElement& left, const GFElement& right) {
+  require_same_field(left.field_, right.field_);
+  return {left.field_, left.field_.mul(left.value_, right.value_)};
+}
+
+GFElement operator/(const GFElement& left, const GFElement& right) {
+  require_same_field(left.field_, right.field_);
+  return {left.field_, left.field_.div(left.value_, right.value_)};
 }
 
 std::string GFElement::to_string() const {

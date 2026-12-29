@@ -24,9 +24,9 @@ TEST_CASE("BCH codes") {
   check_code(BCHCode(255, 2));
   check_code(BCHCode(255, 18), 30);
   check_code(BCHCode(1023, 4), 10);
-  check_code(BCHCode(63, 3, 0, 0));    // b = 0
-  check_code(BCHCode(63, 3, 0, 5));    // wide sense
-  check_code(BCHCode(21, 2));          // non-primitive length
+  check_code(BCHCode(63, 3, 0, 0));  // b = 0
+  check_code(BCHCode(63, 3, 0, 5));  // wide sense
+  check_code(BCHCode(21, 2));        // non-primitive length
   REQUIRE(BCHCode(255, 2).k() == 239);
   REQUIRE(BCHCode(15, 3).minimum_distance() == 7);
   REQUIRE_THROWS_AS(BCHCode(16, 2), std::invalid_argument);
@@ -49,11 +49,15 @@ TEST_CASE("BCH(15,5) corrects every pattern of up to 3 errors") {
   const Word word = code.encode(Word{1, 0, 1, 1, 0});
   int patterns = 0;
   for (unsigned mask = 0; mask < (1u << 15); ++mask) {
-    if (std::popcount(mask) > 3) continue;
+    if (std::popcount(mask) > 3) {
+      continue;
+    }
     Word received = word;
-    for (std::size_t i = 0; i < 15; ++i) received[i] ^= (mask >> i) & 1;
-    const DecodeResult r = code.decode(received);
-    REQUIRE((r.success && r.codeword == word));
+    for (std::size_t index = 0; index < 15; ++index) {
+      received[index] ^= (mask >> index) & 1;
+    }
+    const DecodeResult result = code.decode(received);
+    REQUIRE((result.success && result.codeword == word));
     ++patterns;
   }
   REQUIRE(patterns == 1 + 15 + 105 + 455);
@@ -70,29 +74,32 @@ TEST_CASE("BCH from a generator polynomial recovers its roots") {
 TEST_CASE("Reed-Solomon codes") {
   // Textbook RS(7,3): x^4 + a^3 x^3 + x^2 + a x + a^3
   const GaloisField gf8(3);
-  const auto a = [&](int e) { return gf8.exp(e); };
-  REQUIRE(ReedSolomonCode(7, 3).generator_poly() == GFPoly(gf8, {1, a(3), 1, a(1), a(3)}));
+  const auto alpha = [&](int exponent) {
+    return gf8.exp(exponent);
+  };
+  REQUIRE(ReedSolomonCode(7, 3).generator_poly() ==
+          GFPoly(gf8, {1, alpha(3), 1, alpha(1), alpha(3)}));
 
   check_code(ReedSolomonCode(7, 3));
   check_code(ReedSolomonCode(15, 9));
   check_code(ReedSolomonCode(15, 8));                               // odd n-k
   check_code(ReedSolomonCode(255, 239, GaloisField(8, 0x11D), 0));  // ITU-T G.709
   check_code(ReedSolomonCode(255, 223, GaloisField(8), 112), 30);
-  check_code(ReedSolomonCode(51, 41, GaloisField(8)));              // n a proper divisor of 255
+  check_code(ReedSolomonCode(51, 41, GaloisField(8)));  // n a proper divisor of 255
   REQUIRE(ReedSolomonCode(7, 3).minimum_distance() == 5);
   REQUIRE_THROWS_AS(ReedSolomonCode(100, 50), std::invalid_argument);
   REQUIRE_THROWS_AS(ReedSolomonCode(100, 50, GaloisField(8)), std::invalid_argument);
 }
 
 TEST_CASE("shortened codes") {
-  const auto rs = std::make_shared<ReedSolomonCode>(1023, 993, GaloisField(10), 0);
-  const ShortenedCode kp4(rs, 479);  // IEEE 802.3 RS(544,514)
+  const auto mother = std::make_shared<ReedSolomonCode>(1023, 993, GaloisField(10), 0);
+  const ShortenedCode kp4(mother, 479);  // IEEE 802.3 RS(544,514)
   REQUIRE(kp4.n() == 544);
   REQUIRE(kp4.k() == 514);
   REQUIRE(kp4.t() == 15);
   check_code(kp4, 3);
   check_code(ShortenedCode(std::make_shared<BCHCode>(63, 3), 20));
-  REQUIRE_THROWS_AS(ShortenedCode(rs, 993), std::invalid_argument);
+  REQUIRE_THROWS_AS(ShortenedCode(mother, 993), std::invalid_argument);
   REQUIRE_THROWS_AS(ShortenedCode(nullptr, 1), std::invalid_argument);
 }
 

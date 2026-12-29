@@ -5,20 +5,26 @@
 
 namespace fec_bench {
 
-GFPoly cyclic_check_poly(int n, const GFPoly& g) {
-  if (n < 1) throw std::invalid_argument("n must be positive");
-  if (g.is_zero()) throw std::invalid_argument("the generator polynomial is zero");
-  const GaloisField& f = g.field();
-  const auto [h, rem] = (GFPoly::monomial(f, n) + GFPoly(f, {1})).divmod(g.monic());
-  if (!rem.is_zero())
-    throw std::invalid_argument("g(x) does not divide x^" + std::to_string(n) + " - 1");
-  return h;
+GFPoly cyclic_check_poly(int length, const GFPoly& generator) {
+  if (length < 1) {
+    throw std::invalid_argument("n must be positive");
+  }
+  if (generator.is_zero()) {
+    throw std::invalid_argument("the generator polynomial is zero");
+  }
+  const GaloisField& field = generator.field();
+  const auto [check_poly, remainder] =
+      (GFPoly::monomial(field, length) + GFPoly(field, {1})).divmod(generator.monic());
+  if (!remainder.is_zero()) {
+    throw std::invalid_argument("g(x) does not divide x^" + std::to_string(length) + " - 1");
+  }
+  return check_poly;
 }
 
-CyclicCode::CyclicCode(int n, const GFPoly& g)
-    : LinearBlockCode(g.field(), n, n - g.degree()),
-      g_poly_(g.monic()),
-      h_poly_(cyclic_check_poly(n, g)) {}
+CyclicCode::CyclicCode(int length, const GFPoly& generator)
+    : LinearBlockCode(generator.field(), length, length - generator.degree()),
+      generator_poly_(generator.monic()),
+      check_poly_(cyclic_check_poly(length, generator)) {}
 
 std::string CyclicCode::name() const {
   return "Cyclic(" + std::to_string(n()) + "," + std::to_string(k()) + ")";
@@ -26,73 +32,101 @@ std::string CyclicCode::name() const {
 
 std::vector<Symbol> CyclicCode::encode(std::span<const Symbol> message) const {
   check_word(message, k(), "message");
-  const auto r = static_cast<std::size_t>(n() - k());
+  const auto parity_count = static_cast<std::size_t>(n() - k());
   std::vector<Symbol> word(message.begin(), message.end());
-  if (r == 0) return word;
+  if (parity_count == 0) {
+    return word;
+  }
 
-  // Division register: reg[0] holds the coefficient of x^(r-1).
-  std::vector<Symbol> g_low(r), reg(r, 0);
-  for (std::size_t i = 0; i < r; ++i) g_low[i] = g_poly_.coeff(static_cast<int>(r - 1 - i));
-  for (Symbol m : message) {
-    const Symbol feedback = m ^ reg[0];
+  // Division register: reg[0] holds the highest degree, parity_count - 1.
+  std::vector<Symbol> low_coeffs(parity_count);
+  std::vector<Symbol> reg(parity_count, 0);
+  for (std::size_t index = 0; index < parity_count; ++index) {
+    low_coeffs[index] = generator_poly_.coeff(static_cast<int>(parity_count - 1 - index));
+  }
+  for (Symbol symbol : message) {
+    const Symbol feedback = symbol ^ reg[0];
     std::shift_left(reg.begin(), reg.end(), 1);
-    reg[r - 1] = 0;
-    if (feedback == 0) continue;
-    for (std::size_t i = 0; i < r; ++i) reg[i] ^= field().mul(feedback, g_low[i]);
+    reg[parity_count - 1] = 0;
+    if (feedback == 0) {
+      continue;
+    }
+    for (std::size_t index = 0; index < parity_count; ++index) {
+      reg[index] ^= field().mul(feedback, low_coeffs[index]);
+    }
   }
   word.insert(word.end(), reg.begin(), reg.end());
   return word;
 }
 
-GFMatrix CyclicCode::generator_matrix_from_poly(int n, const GFPoly& generator, bool systematic) {
-  cyclic_check_poly(n, generator);  // validates
-  const GFPoly g = generator.monic();
-  const GaloisField& f = g.field();
-  const int r = g.degree(), k = n - r;
-  GFMatrix out(f, static_cast<std::size_t>(k), static_cast<std::size_t>(n));
-  // The column of degree d is n-1-d.
+GFMatrix CyclicCode::generator_matrix_from_poly(int length, const GFPoly& generator,
+                                                bool systematic) {
+  cyclic_check_poly(length, generator);  // validates
+  const GFPoly monic = generator.monic();
+  const GaloisField& field = monic.field();
+  const int parity_count = monic.degree();
+  const int dimension = length - parity_count;
+  GFMatrix out(field, static_cast<std::size_t>(dimension), static_cast<std::size_t>(length));
+  // The column of a degree is length - 1 - degree.
   if (!systematic) {
-    for (int i = 0; i < k; ++i)  // row i is x^(k-1-i) g(x)
-      for (int d = 0; d <= r; ++d)
-        out(static_cast<std::size_t>(i), static_cast<std::size_t>(n - 1 - (k - 1 - i + d))) = g.coeff(d);
-    return out;
-  }
-  // From the last row up, the parity of row i is x^(r+k-1-i) mod g(x).
-  GFPoly rem = GFPoly::monomial(f, r) % g;
-  for (int i = k - 1; i >= 0; --i) {
-    out(static_cast<std::size_t>(i), static_cast<std::size_t>(i)) = 1;
-    for (int d = 0; d < r; ++d)
-      out(static_cast<std::size_t>(i), static_cast<std::size_t>(n - 1 - d)) = rem.coeff(d);
-    rem = (rem * GFPoly::monomial(f, 1)) % g;
-  }
-  return out;
-}
-
-GFMatrix CyclicCode::parity_check_matrix_from_poly(int n, const GFPoly& g, bool systematic) {
-  const GFPoly h = cyclic_check_poly(n, g);
-  const int r = g.degree(), k = n - r;
-  GFMatrix out(g.field(), static_cast<std::size_t>(r), static_cast<std::size_t>(n));
-  if (!systematic) {
-    // c(x) h(x) = 0 mod x^n - 1, so sum_i c_i h_(j-i) = 0 for j = k..n-1.
-    for (int row = 0; row < r; ++row) {
-      const int j = n - 1 - row;
-      for (int i = j - k; i <= j; ++i)
-        out(static_cast<std::size_t>(row), static_cast<std::size_t>(n - 1 - i)) = h.coeff(j - i);
+    for (int row = 0; row < dimension; ++row) {  // this row is x^(k-1-row) g(x)
+      for (int degree = 0; degree <= parity_count; ++degree) {
+        out(static_cast<std::size_t>(row),
+            static_cast<std::size_t>(length - 1 - (dimension - 1 - row + degree))) =
+            monic.coeff(degree);
+      }
     }
     return out;
   }
-  const GFMatrix gm = generator_matrix_from_poly(n, g, true);
-  for (int row = 0; row < r; ++row) {
-    const auto i = static_cast<std::size_t>(row), kk = static_cast<std::size_t>(k);
-    for (std::size_t j = 0; j < kk; ++j) out(i, j) = gm(j, kk + i);
-    out(i, kk + i) = 1;
+  // From the last row up, the parity of a row is x^(n-1-row) mod g(x).
+  GFPoly remainder = GFPoly::monomial(field, parity_count) % monic;
+  for (int row = dimension - 1; row >= 0; --row) {
+    out(static_cast<std::size_t>(row), static_cast<std::size_t>(row)) = 1;
+    for (int degree = 0; degree < parity_count; ++degree) {
+      out(static_cast<std::size_t>(row), static_cast<std::size_t>(length - 1 - degree)) =
+          remainder.coeff(degree);
+    }
+    remainder = (remainder * GFPoly::monomial(field, 1)) % monic;
   }
   return out;
 }
 
-GFMatrix CyclicCode::build_generator_matrix() const { return generator_matrix_from_poly(n(), g_poly_); }
+GFMatrix CyclicCode::parity_check_matrix_from_poly(int length, const GFPoly& generator,
+                                                   bool systematic) {
+  const GFPoly check_poly = cyclic_check_poly(length, generator);
+  const int parity_count = generator.degree();
+  const int dimension = length - parity_count;
+  GFMatrix out(generator.field(), static_cast<std::size_t>(parity_count),
+               static_cast<std::size_t>(length));
+  if (!systematic) {
+    // c(x) h(x) = 0 mod x^n - 1, so sum_i c_i h_(j-i) = 0 for j = k..n-1.
+    for (int row = 0; row < parity_count; ++row) {
+      const int top_degree = length - 1 - row;
+      for (int degree = top_degree - dimension; degree <= top_degree; ++degree) {
+        out(static_cast<std::size_t>(row), static_cast<std::size_t>(length - 1 - degree)) =
+            check_poly.coeff(top_degree - degree);
+      }
+    }
+    return out;
+  }
+  const GFMatrix systematic_generator = generator_matrix_from_poly(length, generator, true);
+  for (int row = 0; row < parity_count; ++row) {
+    const auto out_row = static_cast<std::size_t>(row);
+    const auto message_count = static_cast<std::size_t>(dimension);
+    for (std::size_t col = 0; col < message_count; ++col) {
+      out(out_row, col) = systematic_generator(col, message_count + out_row);
+    }
+    out(out_row, message_count + out_row) = 1;
+  }
+  return out;
+}
+
+GFMatrix CyclicCode::build_generator_matrix() const {
+  return generator_matrix_from_poly(n(), generator_poly_);
+}
+
 GFMatrix CyclicCode::build_parity_check_matrix() const {
-  return parity_check_matrix_from_poly(n(), g_poly_);
+  return parity_check_matrix_from_poly(n(), generator_poly_);
 }
 
 }  // namespace fec_bench

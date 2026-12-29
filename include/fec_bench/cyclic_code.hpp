@@ -11,7 +11,7 @@ namespace fec_bench {
 /// Used directly, it decodes with the syndrome table of LinearBlockCode.
 class CyclicCode : public LinearBlockCode {
  public:
-  CyclicCode(int length, const GFPoly& generator);
+  CyclicCode(int codeword_length, const GFPoly& generator);
 
   std::string name() const override;
 
@@ -22,10 +22,10 @@ class CyclicCode : public LinearBlockCode {
   std::vector<Symbol> encode(std::span<const Symbol> message) const override;
 
   /// G from g(x): systematic [I | P], or the shifts x^i g(x).
-  static GFMatrix generator_matrix_from_poly(int length, const GFPoly& generator,
+  static GFMatrix generator_matrix_from_poly(int codeword_length, const GFPoly& generator,
                                              bool systematic = true);
   /// H from g(x): systematic [P^T | I], or the shifts of the reciprocal of h(x).
-  static GFMatrix parity_check_matrix_from_poly(int length, const GFPoly& generator,
+  static GFMatrix parity_check_matrix_from_poly(int codeword_length, const GFPoly& generator,
                                                 bool systematic = true);
 
  protected:
@@ -37,6 +37,6 @@ class CyclicCode : public LinearBlockCode {
 };
 
 /// (x^n - 1) / g(x). Throws std::invalid_argument if g(x) does not divide x^n - 1.
-GFPoly cyclic_check_poly(int length, const GFPoly& generator);
+GFPoly cyclic_check_poly(int codeword_length, const GFPoly& generator);
 
 }  // namespace fec_bench

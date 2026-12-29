@@ -15,7 +15,7 @@ std::uint32_t GaloisField::default_primitive_poly(int degree) {
       0,     0x3,   0x7,   0xB,    0x13,   0x25,   0x43,   0x89,   0x11D,
       0x211, 0x409, 0x805, 0x1053, 0x201B, 0x4443, 0x8003, 0x1100B};
   if (degree < 1 || degree > 16) {
-    throw std::invalid_argument("GF(2^m) requires 1 <= m <= 16");
+    throw std::invalid_argument("the field degree must be between 1 and 16");
   }
   return kDefaults[static_cast<std::size_t>(degree)];
 }
@@ -65,7 +65,7 @@ GaloisField::GaloisField(int degree, std::uint32_t primitive_poly) : tables_(nul
     primitive_poly = fallback;
   }
   if ((primitive_poly >> degree) != 1) {
-    throw std::invalid_argument("primitive polynomial must have degree m");
+    throw std::invalid_argument("primitive polynomial must have the degree of the field");
   }
   tables_ = tables_for(degree, primitive_poly);
 }
@@ -115,7 +115,7 @@ GFElement GaloisField::alpha() const {
 
 std::string GaloisField::to_string() const {
   std::string terms;
-  for (int power = m(); power >= 0; --power) {
+  for (int power = degree(); power >= 0; --power) {
     if (!((primitive_poly() >> power) & 1u)) {
       continue;
     }
@@ -124,7 +124,7 @@ std::string GaloisField::to_string() const {
     }
     terms += power == 0 ? "1" : power == 1 ? "x" : "x^" + std::to_string(power);
   }
-  return "GF(2^" + std::to_string(m()) + ", " + terms + ")";
+  return "GF(2^" + std::to_string(degree()) + ", " + terms + ")";
 }
 
 void require_same_field(const GaloisField& left, const GaloisField& right) {
@@ -167,7 +167,7 @@ GFElement operator/(const GFElement& left, const GFElement& right) {
 }
 
 std::string GFElement::to_string() const {
-  return std::to_string(value_) + " in GF(2^" + std::to_string(field_.m()) + ")";
+  return std::to_string(value_) + " in GF(2^" + std::to_string(field_.degree()) + ")";
 }
 
 }  // namespace fec_bench

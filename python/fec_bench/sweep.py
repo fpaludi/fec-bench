@@ -95,8 +95,8 @@ class SweepResult:
 
     code: str
     modulation: str
-    n: int
-    k: int
+    codeword_length: int
+    message_length: int
     bits_per_modulation_symbol: int
     demapper: str
     min_frame_errors: int
@@ -212,8 +212,8 @@ def sweep(
     result = SweepResult(
         code=code.name,
         modulation=modulation.name,
-        n=code.n,
-        k=code.k,
+        codeword_length=code.codeword_length,
+        message_length=code.message_length,
         bits_per_modulation_symbol=modulation.bits_per_symbol,
         demapper=demapper,
         min_frame_errors=int(min_frame_errors),

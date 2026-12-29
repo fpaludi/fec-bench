@@ -38,8 +38,8 @@ def test_channel_ber_matches_theory(modulation: fb.Modulation) -> None:
     [
         (fb.BCHCode(63, 3), 5.0),
         (fb.BCHCode(255, 2), 6.0),
-        (fb.ReedSolomonCode(255, 239, b=0), 6.2),
-        (fb.ShortenedCode(fb.ReedSolomonCode(1023, 993, b=0), 479), 5.8),
+        (fb.ReedSolomonCode(255, 239, first_root=0), 6.2),
+        (fb.ShortenedCode(fb.ReedSolomonCode(1023, 993, first_root=0), 479), 5.8),
     ],
     ids=lambda value: getattr(value, "name", None),
 )
@@ -49,7 +49,9 @@ def test_frame_error_rate_matches_theory(code: fb.BlockCode, eb_n0_db: float) ->
     point = result.points[0]
     ber = float(theory.uncoded_ber(point.es_n0_db, 2))
     symbol_error_rate = theory.symbol_error_rate(ber, code.bits_per_symbol)
-    fer = theory.bounded_distance_fer(symbol_error_rate, code.n, code.t)
+    fer = theory.bounded_distance_fer(
+        symbol_error_rate, code.codeword_length, code.correctable_errors
+    )
     assert point.frame_errors >= 2000
     # Frames whose errors are all in the parity are not counted, but are rare at these rates.
     assert point.fer == pytest.approx(fer, rel=5 / math.sqrt(point.frame_errors))
@@ -91,9 +93,9 @@ def test_csv_round_trip_plot_and_gain(tmp_path: Path) -> None:
     clean = result.points[-1]
     assert clean.frame_errors == 0
     assert clean.post_fec_ber_ci[0] == 0 < clean.post_fec_ber_ci[1] < 1e-2
-    ax = fb.plot_ber(result, pre_fec=True)
-    assert len(ax.get_legend().get_texts()) == 3
-    ax.figure.savefig(tmp_path / "ber.png")
+    axes = fb.plot_ber(result, pre_fec=True)
+    assert len(axes.get_legend().get_texts()) == 3
+    axes.figure.savefig(tmp_path / "ber.png")
     fb.plot_ber(result, metric="fer").figure.savefig(tmp_path / "fer.png")
     all_clean = fb.sweep(fb.BCHCode(63, 3), fb.QPSK(), [13.0], max_info_bits=10_000)
     fb.plot_ber(all_clean).figure.savefig(tmp_path / "clean.png")

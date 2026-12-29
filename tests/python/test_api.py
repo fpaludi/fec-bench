@@ -41,7 +41,7 @@ def test_shapes_and_types() -> None:
     assert single.success is True
     assert single.corrected == 0
     assert code.encode(np.zeros((0, 7), dtype=int)).shape == (0, 15)
-    wide = fb.ShortenedCode(fb.ReedSolomonCode(1023, 993, b=0), 479)
+    wide = fb.ShortenedCode(fb.ReedSolomonCode(1023, 993, first_root=0), 479)
     assert wide.encode(np.full(514, 1023)).dtype == np.uint16
     for bad in (np.ones(6, dtype=int), np.ones((2, 2, 7), dtype=int)):
         with pytest.raises(ValueError, match="expected shape"):
@@ -56,25 +56,27 @@ def test_shapes_and_types() -> None:
 def test_codes_from_polynomials_and_matrices() -> None:
     cyclic = fb.CyclicCode(7, 0b1011)
     assert cyclic.generator_poly == fb.GFPoly.from_int(0b1011)
-    assert np.array_equal(np.array(cyclic.G), np.array(fb.HammingCode(3).G))
+    assert np.array_equal(
+        np.array(cyclic.generator_matrix), np.array(fb.HammingCode(3).generator_matrix)
+    )
     raw = fb.CyclicCode.generator_matrix_from_poly(7, 0b1011, systematic=False)
     assert np.array_equal(raw.to_numpy()[-1], [0, 0, 0, 1, 0, 1, 1])
-    assert (raw @ cyclic.H.T).is_zero()
+    assert (raw @ cyclic.parity_check_matrix.transpose()).is_zero()
 
     from_g = fb.LinearBlockCode(raw)
     message = np.array([1, 0, 1, 1])
     word = from_g.encode(message)
     word[2] ^= 1
     assert np.array_equal(from_g.decode(word).message, message)
-    from_h = fb.LinearBlockCode.from_parity_check(np.array(cyclic.H))
-    assert from_h.G == cyclic.G
-    assert fb.BCHCode.from_generator_poly(15, 0b111010001).t == 2
+    from_h = fb.LinearBlockCode.from_parity_check(np.array(cyclic.parity_check_matrix))
+    assert from_h.generator_matrix == cyclic.generator_matrix
+    assert fb.BCHCode.from_generator_poly(15, 0b111010001).correctable_errors == 2
 
 
 def test_wrappers_keep_their_base_alive() -> None:
     code = fb.ExtendedCode(fb.ShortenedCode(fb.BCHCode(63, 2), 10))
-    assert (code.n, code.k) == (54, 41)
-    message = np.random.default_rng(0).integers(0, 2, code.k)
+    assert (code.codeword_length, code.message_length) == (54, 41)
+    message = np.random.default_rng(0).integers(0, 2, code.message_length)
     word = code.encode(message)
     word[[3, 40]] ^= 1
     assert np.array_equal(code.decode(word).message, message)
@@ -88,7 +90,9 @@ def test_link_chain_by_hand() -> None:
     assert bits.shape == (200, 60)
     channel = fb.AwgnChannel(16.0, seed=1)
     received = channel.transmit(qam.modulate(bits.ravel()))
-    llr = qam.demodulate_llr(received, channel.n0, fb.LlrMethod.MAX_LOG).reshape(200, 60)
+    llr = qam.demodulate_llr(received, channel.noise_variance, fb.LlrMethod.MAX_LOG).reshape(
+        200, 60
+    )
     hard = qam.demodulate_hard(received).reshape(200, 60)
     assert np.array_equal(llr < 0, hard)
     assert 0 < np.sum(hard != bits) < 200

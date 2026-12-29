@@ -27,7 +27,7 @@ def plot_ber(
     metric: Literal["ber", "fer"] = "ber",
     pre_fec: bool = False,
     uncoded: bool = True,
-    ax: Axes | None = None,
+    axes: Axes | None = None,
     title: str | None = None,
 ) -> Axes:
     """Plot post-FEC BER (or FER) against Eb/N0, with 95% intervals.
@@ -50,8 +50,8 @@ def plot_ber(
         )
     if metric not in ("ber", "fer"):
         raise ValueError("metric must be 'ber' or 'fer'")
-    if ax is None:
-        _, ax = plt.subplots(figsize=(8, 5.5), layout="constrained")
+    if axes is None:
+        _, axes = plt.subplots(figsize=(8, 5.5), layout="constrained")
 
     floor = 0.1  # lowest rate to show
     for result, color, marker in zip(results, _COLORS, _MARKERS, strict=False):
@@ -66,7 +66,7 @@ def plot_ber(
             [rate[index] - max(interval[index][0], rate[index] / 100) for index in seen],
             [interval[index][1] - rate[index] for index in seen],
         ]
-        ax.errorbar(
+        axes.errorbar(
             [snr[index] for index in seen],
             [rate[index] for index in seen],
             yerr=errors,
@@ -81,7 +81,7 @@ def plot_ber(
             label=result.label,
             zorder=3,
         )
-        ax.plot(
+        axes.plot(
             [snr[index] for index in clean],
             [interval[index][1] for index in clean],
             linestyle="none",
@@ -98,7 +98,7 @@ def plot_ber(
             *(interval[index][1] for index in clean),
         ])
         if pre_fec:
-            ax.plot(
+            axes.plot(
                 snr,
                 [point.pre_fec_ber or np.nan for point in points],
                 color=color,
@@ -116,7 +116,7 @@ def plot_ber(
         for bits, name in sorted(modulations):
             if bits not in _THEORY_DASHES:
                 continue
-            ax.plot(
+            axes.plot(
                 snr,
                 uncoded_ber(snr + 10 * math.log10(bits), bits),
                 color=_MUTED,
@@ -126,19 +126,19 @@ def plot_ber(
                 zorder=1,
             )
 
-    ax.set_yscale("log")
-    ax.set_ylim(floor, 1.0)
-    ax.set_xlabel("Eb/N0 per information bit (dB)", color=_INK)
-    ax.set_ylabel("Post-FEC BER" if metric == "ber" else "Frame error rate", color=_INK)
+    axes.set_yscale("log")
+    axes.set_ylim(floor, 1.0)
+    axes.set_xlabel("Eb/N0 per information bit (dB)", color=_INK)
+    axes.set_ylabel("Post-FEC BER" if metric == "ber" else "Frame error rate", color=_INK)
     if title:
-        ax.set_title(title, loc="left", color=_INK, fontsize=13)
-    ax.set_facecolor(_SURFACE)
-    ax.grid(visible=True, which="major", color=_GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.minorticks_off()
-    ax.tick_params(colors=_MUTED, length=0)
+        axes.set_title(title, loc="left", color=_INK, fontsize=13)
+    axes.set_facecolor(_SURFACE)
+    axes.grid(visible=True, which="major", color=_GRID, linewidth=0.8)
+    axes.set_axisbelow(True)
+    axes.minorticks_off()
+    axes.tick_params(colors=_MUTED, length=0)
     for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    ax.spines["bottom"].set_color(_GRID)
-    ax.legend(frameon=False, labelcolor=_INK, fontsize=9)
-    return ax
+        axes.spines[side].set_visible(False)
+    axes.spines["bottom"].set_color(_GRID)
+    axes.legend(frameon=False, labelcolor=_INK, fontsize=9)
+    return axes

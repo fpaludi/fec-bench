@@ -92,18 +92,18 @@ struct PyDecodeResult {
 
 py::array encode(const BlockCode& code, const py::object& messages) {
   const SymbolArray input = to_symbols(messages);
-  const std::size_t frames = frame_count(input.shape, code.k());
-  const auto dimension = static_cast<std::size_t>(code.k());
+  const std::size_t frames = frame_count(input.shape, code.message_length());
+  const auto dimension = static_cast<std::size_t>(code.message_length());
   std::vector<Symbol> out;
   {
     py::gil_scoped_release release;
-    out.reserve(frames * static_cast<std::size_t>(code.n()));
+    out.reserve(frames * static_cast<std::size_t>(code.codeword_length()));
     for (std::size_t frame = 0; frame < frames; ++frame) {
       const auto word = code.encode(std::span(input.data).subspan(frame * dimension, dimension));
       out.insert(out.end(), word.begin(), word.end());
     }
   }
-  return from_symbols(out, with_last(input.shape, code.n()), code.bits_per_symbol());
+  return from_symbols(out, with_last(input.shape, code.codeword_length()), code.bits_per_symbol());
 }
 
 template <typename DecodeFrame>
@@ -123,8 +123,10 @@ PyDecodeResult decode_batch(const BlockCode& code, const std::vector<py::ssize_t
     codewords.insert(codewords.end(), result.codeword.begin(), result.codeword.end());
   }
   PyDecodeResult out;
-  out.message = from_symbols(messages, with_last(shape, code.k()), code.bits_per_symbol());
-  out.codeword = from_symbols(codewords, with_last(shape, code.n()), code.bits_per_symbol());
+  out.message =
+      from_symbols(messages, with_last(shape, code.message_length()), code.bits_per_symbol());
+  out.codeword =
+      from_symbols(codewords, with_last(shape, code.codeword_length()), code.bits_per_symbol());
   if (shape.size() == 1) {
     out.corrected = py::int_(results[0].corrected);
     out.success = py::bool_(results[0].success);
@@ -143,8 +145,8 @@ PyDecodeResult decode_batch(const BlockCode& code, const std::vector<py::ssize_t
 
 PyDecodeResult decode(const BlockCode& code, const py::object& received) {
   const SymbolArray input = to_symbols(received);
-  const auto length = static_cast<std::size_t>(code.n());
-  return decode_batch(code, input.shape, frame_count(input.shape, code.n()),
+  const auto length = static_cast<std::size_t>(code.codeword_length());
+  return decode_batch(code, input.shape, frame_count(input.shape, code.codeword_length()),
                       [&](std::size_t frame) {
                         return code.decode(std::span(input.data).subspan(frame * length, length));
                       });
@@ -155,7 +157,7 @@ using ComplexArray = py::array_t<Complex, py::array::c_style | py::array::forcec
 
 PyDecodeResult decode_llr(const BlockCode& code, const DoubleArray& llr) {
   const std::vector<py::ssize_t> shape(llr.shape(), llr.shape() + llr.ndim());
-  const int length = code.n() * code.bits_per_symbol();
+  const int length = code.codeword_length() * code.bits_per_symbol();
   const std::size_t frames = frame_count(shape, length);
   const double* data = llr.data();
   const auto width = static_cast<std::size_t>(length);
@@ -231,7 +233,7 @@ py::array matrix_to_numpy(const GFMatrix& matrix) {
   return from_symbols(
       matrix.data(),
       {static_cast<py::ssize_t>(matrix.rows()), static_cast<py::ssize_t>(matrix.cols())},
-      matrix.field().m());
+      matrix.field().degree());
 }
 
 /// A GFMatrix, or an array of 0s and 1s for a matrix over GF(2).
@@ -244,9 +246,9 @@ void bind_galois(py::module_& pymodule) {
   py::class_<GaloisField>(
       pymodule, "GaloisField",
       "The field GF(2^m) built from a primitive polynomial given as a bit mask, "
-      "e.g. GaloisField(8, 0x11D). Call it to make elements: gf(5).")
-      .def(py::init<int, std::uint32_t>(), "m"_a, "primitive_poly"_a = 0)
-      .def_property_readonly("m", &GaloisField::m)
+      "e.g. GaloisField(8, 0x11D). Call it to make elements: field(5).")
+      .def(py::init<int, std::uint32_t>(), "degree"_a, "primitive_poly"_a = 0)
+      .def_property_readonly("degree", &GaloisField::degree)
       .def_property_readonly("order", &GaloisField::order, "Number of elements, 2^m")
       .def_property_readonly("primitive_poly", &GaloisField::primitive_poly)
       .def_property_readonly("alpha", &GaloisField::alpha, "The primitive element")
@@ -259,7 +261,7 @@ void bind_galois(py::module_& pymodule) {
           [](const GaloisField& field, std::int64_t exponent) {
             return field(field.exp(exponent));
           },
-          "e"_a, "alpha**e")
+          "exponent"_a, "alpha**exponent")
       .def(
           "add",
           [](const GaloisField& self, const py::object& left, const py::object& right) {
@@ -269,7 +271,7 @@ void bind_galois(py::module_& pymodule) {
                   return GaloisField::add(checked(field, first), checked(field, second));
                 });
           },
-          "a"_a, "b"_a, "Element-wise sum of integer arrays")
+          "left"_a, "right"_a, "Element-wise sum of integer arrays")
       .def(
           "mul",
           [](const GaloisField& self, const py::object& left, const py::object& right) {
@@ -279,7 +281,7 @@ void bind_galois(py::module_& pymodule) {
                   return field.mul(checked(field, first), checked(field, second));
                 });
           },
-          "a"_a, "b"_a, "Element-wise product of integer arrays")
+          "left"_a, "right"_a, "Element-wise product of integer arrays")
       .def(
           "div",
           [](const GaloisField& self, const py::object& left, const py::object& right) {
@@ -289,7 +291,7 @@ void bind_galois(py::module_& pymodule) {
                   return field.div(checked(field, first), checked(field, second));
                 });
           },
-          "a"_a, "b"_a, "Element-wise quotient of integer arrays")
+          "dividend"_a, "divisor"_a, "Element-wise quotient of integer arrays")
       .def(
           "pow",
           [](const GaloisField& self, const py::object& left, const py::object& exponent) {
@@ -299,7 +301,7 @@ void bind_galois(py::module_& pymodule) {
                   return field.pow(checked(field, first), second);
                 });
           },
-          "a"_a, "e"_a, "Element-wise power, with integer exponents of any sign")
+          "base"_a, "exponent"_a, "Element-wise power, with integer exponents of any sign")
       .def(
           "log",
           [](const GaloisField& self, const py::object& left) {
@@ -308,13 +310,13 @@ void bind_galois(py::module_& pymodule) {
                                  return field.log(checked(field, first));
                                });
           },
-          "a"_a, "Element-wise discrete logarithm base alpha")
+          "value"_a, "Element-wise discrete logarithm base alpha")
       .def(
           "__eq__", [](const GaloisField& left, const GaloisField& right) { return left == right; },
           py::is_operator())
       .def("__hash__",
            [](const GaloisField& self) {
-             return py::hash(py::make_tuple(self.m(), self.primitive_poly()));
+             return py::hash(py::make_tuple(self.degree(), self.primitive_poly()));
            })
       .def("__repr__", &GaloisField::to_string);
 
@@ -334,12 +336,12 @@ void bind_galois(py::module_& pymodule) {
       .def(py::self * py::self)
       .def(py::self / py::self)
       .def(-py::self)
-      .def("__pow__", &GFElement::pow, "e"_a)
+      .def("__pow__", &GFElement::pow, "exponent"_a)
       .def(py::self == py::self)
       .def("__hash__",
            [](const GFElement& self) {
-             return py::hash(
-                 py::make_tuple(self.field().m(), self.field().primitive_poly(), self.value()));
+             return py::hash(py::make_tuple(self.field().degree(), self.field().primitive_poly(),
+                                            self.value()));
            })
       .def("__int__", &GFElement::value)
       .def("__index__", &GFElement::value)
@@ -369,10 +371,11 @@ void bind_galois(py::module_& pymodule) {
                                const auto coeffs = self.coeffs();
                                return from_symbols(coeffs,
                                                    {static_cast<py::ssize_t>(coeffs.size())},
-                                                   self.field().m());
+                                                   self.field().degree());
                              })
       .def(
-          "__call__", [](const GFPoly& self, const GFElement& point) { return self(point); }, "x"_a)
+          "__call__", [](const GFPoly& self, const GFElement& point) { return self(point); },
+          "point"_a)
       .def("derivative", &GFPoly::derivative)
       .def("monic", &GFPoly::monic)
       .def(
@@ -391,17 +394,17 @@ void bind_galois(py::module_& pymodule) {
       .def(py::self == py::self)
       .def("__str__", &GFPoly::to_string)
       .def("__repr__", [](const GFPoly& self) {
-        return "GFPoly(" + self.to_string() + " over GF(2^" + std::to_string(self.field().m()) +
-               "))";
+        return "GFPoly(" + self.to_string() + " over GF(2^" +
+               std::to_string(self.field().degree()) + "))";
       });
 
   py::class_<GFMatrix>(pymodule, "GFMatrix", "A dense matrix over a GaloisField.")
       .def(py::init(&matrix_from_object), "field"_a, "rows"_a)
-      .def_static("identity", &GFMatrix::identity, "field"_a, "n"_a)
+      .def_static("identity", &GFMatrix::identity, "field"_a, "size"_a)
       .def_property_readonly("field", &GFMatrix::field)
       .def_property_readonly(
           "shape", [](const GFMatrix& self) { return py::make_tuple(self.rows(), self.cols()); })
-      .def_property_readonly("T", &GFMatrix::transpose)
+      .def("transpose", &GFMatrix::transpose)
       .def("to_numpy", &matrix_to_numpy)
       .def(
           "__array__",
@@ -423,7 +426,7 @@ void bind_galois(py::module_& pymodule) {
       .def(py::self == py::self)
       .def("__repr__", [](const GFMatrix& self) {
         return "GFMatrix(" + std::to_string(self.rows()) + "x" + std::to_string(self.cols()) +
-               " over GF(2^" + std::to_string(self.field().m()) + "))";
+               " over GF(2^" + std::to_string(self.field().degree()) + "))";
       });
 }
 
@@ -443,18 +446,19 @@ void bind_codes(py::module_& pymodule) {
 
   py::class_<BlockCode, std::shared_ptr<BlockCode>>(pymodule, "BlockCode",
                                                     "Base class of every code.")
-      .def_property_readonly("n", &BlockCode::n)
-      .def_property_readonly("k", &BlockCode::k)
+      .def_property_readonly("codeword_length", &BlockCode::codeword_length)
+      .def_property_readonly("message_length", &BlockCode::message_length)
       .def_property_readonly("rate", &BlockCode::rate)
       .def_property_readonly("field", &BlockCode::field, "Symbol alphabet; GF(2) for binary codes")
       .def_property_readonly("bits_per_symbol", &BlockCode::bits_per_symbol)
       .def_property_readonly("name", &BlockCode::name)
-      .def("encode", &encode, "message"_a, "Encode symbols of shape (k,) or (frames, k)")
+      .def("encode", &encode, "message"_a,
+           "Encode symbols of shape (message_length,) or (frames, message_length)")
       .def("decode", &decode, "received"_a,
-           "Hard-decision decode symbols of shape (n,) or (frames, n)")
+           "Hard-decision decode symbols of shape (codeword_length,) or (frames, codeword_length)")
       .def("decode_llr", &decode_llr, "llr"_a,
-           "Decode LLRs, log(P(0)/P(1)), of shape (n*bits_per_symbol,) or (frames, "
-           "n*bits_per_symbol)")
+           "Decode LLRs, log(P(0)/P(1)), with codeword_length * bits_per_symbol values on "
+           "the last axis")
       .def("__repr__", &BlockCode::name);
 
   py::class_<LinearBlockCode, BlockCode, std::shared_ptr<LinearBlockCode>>(
@@ -470,10 +474,12 @@ void bind_codes(py::module_& pymodule) {
             return LinearBlockCode::from_parity_check(matrix_or_binary(parity_check));
           },
           "parity_check_matrix"_a)
-      .def_property_readonly("G", &LinearBlockCode::generator_matrix, "Generator matrix, k x n")
-      .def_property_readonly("H", &LinearBlockCode::parity_check_matrix,
-                             "Parity-check matrix, (n-k) x n")
-      .def_property_readonly("t", &LinearBlockCode::t, "Correctable symbol errors")
+      .def_property_readonly("generator_matrix", &LinearBlockCode::generator_matrix,
+                             "Shape (message_length, codeword_length)")
+      .def_property_readonly("parity_check_matrix", &LinearBlockCode::parity_check_matrix,
+                             "Shape (codeword_length - message_length, codeword_length)")
+      .def_property_readonly("correctable_errors", &LinearBlockCode::correctable_errors,
+                             "Symbol errors that are always corrected")
       .def_property_readonly("is_systematic", &LinearBlockCode::is_systematic)
       .def(
           "syndrome",
@@ -482,7 +488,7 @@ void bind_codes(py::module_& pymodule) {
             return from_symbols(syndrome, {static_cast<py::ssize_t>(syndrome.size())},
                                 self.bits_per_symbol());
           },
-          "received"_a, "H r^T")
+          "received"_a, "parity_check_matrix times the received word")
       .def(
           "is_codeword",
           [](const LinearBlockCode& self, const py::object& word) {
@@ -491,74 +497,80 @@ void bind_codes(py::module_& pymodule) {
           "word"_a)
       .def("minimum_distance", &LinearBlockCode::minimum_distance,
            py::call_guard<py::gil_scoped_release>(),
-           "By enumerating every codeword; needs k*bits_per_symbol <= 20");
+           "By enumerating every codeword; needs message_length * bits_per_symbol <= 20");
 
   py::class_<HammingCode, LinearBlockCode, std::shared_ptr<HammingCode>>(
-      pymodule, "HammingCode", "Hamming code (2^r - 1, 2^r - 1 - r).")
-      .def(py::init<int, std::uint32_t>(), "r"_a, "primitive_poly"_a = 0)
-      .def_property_readonly("r", &HammingCode::r);
+      pymodule, "HammingCode",
+      "Hamming code of length 2^parity_bits - 1, which corrects one error.")
+      .def(py::init<int, std::uint32_t>(), "parity_bits"_a, "primitive_poly"_a = 0)
+      .def_property_readonly("parity_bits", &HammingCode::parity_bits);
 
   py::class_<CyclicCode, LinearBlockCode, std::shared_ptr<CyclicCode>>(
       pymodule, "CyclicCode",
-      "Cyclic code of length n from g(x): a GFPoly, or a bit mask over GF(2).")
-      .def(py::init([](int length, const py::object& generator) {
-             return std::make_shared<CyclicCode>(length, poly_or_mask(generator));
+      "Cyclic code from its generator polynomial: a GFPoly, or a bit mask over GF(2).")
+      .def(py::init([](int codeword_length, const py::object& generator) {
+             return std::make_shared<CyclicCode>(codeword_length, poly_or_mask(generator));
            }),
-           "n"_a, "generator_poly"_a)
+           "codeword_length"_a, "generator_poly"_a)
       .def_property_readonly("generator_poly", &CyclicCode::generator_poly)
       .def_property_readonly("check_poly", &CyclicCode::check_poly, "h(x) = (x^n - 1) / g(x)")
       .def_static(
           "generator_matrix_from_poly",
-          [](int length, const py::object& generator, bool systematic) {
-            return CyclicCode::generator_matrix_from_poly(length, poly_or_mask(generator),
+          [](int codeword_length, const py::object& generator, bool systematic) {
+            return CyclicCode::generator_matrix_from_poly(codeword_length, poly_or_mask(generator),
                                                           systematic);
           },
-          "n"_a, "generator_poly"_a, "systematic"_a = true)
+          "codeword_length"_a, "generator_poly"_a, "systematic"_a = true)
       .def_static(
           "parity_check_matrix_from_poly",
-          [](int length, const py::object& generator, bool systematic) {
-            return CyclicCode::parity_check_matrix_from_poly(length, poly_or_mask(generator),
-                                                             systematic);
+          [](int codeword_length, const py::object& generator, bool systematic) {
+            return CyclicCode::parity_check_matrix_from_poly(codeword_length,
+                                                             poly_or_mask(generator), systematic);
           },
-          "n"_a, "generator_poly"_a, "systematic"_a = true);
+          "codeword_length"_a, "generator_poly"_a, "systematic"_a = true);
 
   py::class_<BCHCode, CyclicCode, std::shared_ptr<BCHCode>>(
       pymodule, "BCHCode",
-      "Binary BCH code of length n correcting t errors, with first root beta^b.")
-      .def(py::init<int, int, std::uint32_t, int>(), "n"_a, "t"_a, "primitive_poly"_a = 0,
-           "b"_a = 1)
+      "Binary BCH code. Its generator polynomial has consecutive roots from beta^first_root.")
+      .def(py::init<int, int, std::uint32_t, int>(), "codeword_length"_a, "correctable_errors"_a,
+           "primitive_poly"_a = 0, "first_root"_a = 1)
       .def_static(
           "from_generator_poly",
-          [](int length, const py::object& generator, std::uint32_t primitive_poly) {
-            return BCHCode::from_generator_poly(length, poly_or_mask(generator), primitive_poly);
+          [](int codeword_length, const py::object& generator, std::uint32_t primitive_poly) {
+            return BCHCode::from_generator_poly(codeword_length, poly_or_mask(generator),
+                                                primitive_poly);
           },
-          "n"_a, "generator_poly"_a, "primitive_poly"_a = 0)
+          "codeword_length"_a, "generator_poly"_a, "primitive_poly"_a = 0)
       .def_property_readonly("locator_field", &BCHCode::locator_field)
       .def_property_readonly("designed_distance", &BCHCode::designed_distance)
       .def_property_readonly("first_root", &BCHCode::first_root);
 
   py::class_<ReedSolomonCode, BCHCode, std::shared_ptr<ReedSolomonCode>>(
       pymodule, "ReedSolomonCode",
-      "Reed-Solomon code over `field`, with first root beta^b. n must divide 2^m - 1.")
-      .def(py::init([](int length, int dimension, const std::optional<GaloisField>& field,
-                       int first_root) {
+      "Reed-Solomon code over `field`, with consecutive roots from beta^first_root. "
+      "codeword_length must divide 2^degree - 1.")
+      .def(py::init([](int codeword_length, int message_length,
+                       const std::optional<GaloisField>& field, int first_root) {
              if (field) {
-               return std::make_shared<ReedSolomonCode>(length, dimension, *field, first_root);
+               return std::make_shared<ReedSolomonCode>(codeword_length, message_length, *field,
+                                                        first_root);
              }
              return std::make_shared<ReedSolomonCode>(
-                 length, dimension, ReedSolomonCode(length, dimension).field(), first_root);
+                 codeword_length, message_length,
+                 ReedSolomonCode(codeword_length, message_length).field(), first_root);
            }),
-           "n"_a, "k"_a, "field"_a = py::none(), "b"_a = 1);
+           "codeword_length"_a, "message_length"_a, "field"_a = py::none(), "first_root"_a = 1);
 
   const auto hold = [](const std::shared_ptr<LinearBlockCode>& base) {
     return std::shared_ptr<const LinearBlockCode>(base);
   };
   py::class_<ShortenedCode, LinearBlockCode, std::shared_ptr<ShortenedCode>>(
-      pymodule, "ShortenedCode", "Drops the first s message symbols of a systematic code.")
+      pymodule, "ShortenedCode",
+      "Drops the first `shortened_by` message symbols of a systematic code.")
       .def(py::init([hold](const std::shared_ptr<LinearBlockCode>& base, int shortened_by) {
              return std::make_shared<ShortenedCode>(hold(base), shortened_by);
            }),
-           "base"_a, "s"_a);
+           "base"_a, "shortened_by"_a);
   py::class_<ExtendedCode, LinearBlockCode, std::shared_ptr<ExtendedCode>>(
       pymodule, "ExtendedCode", "Adds an overall parity symbol to a systematic code.")
       .def(py::init([hold](const std::shared_ptr<LinearBlockCode>& base) {
@@ -640,7 +652,7 @@ void bind_link(py::module_& pymodule) {
              LlrMethod method) {
             return to_array(self.demodulate_llr(flat(received), noise_variance, method));
           },
-          "received"_a, "n0"_a, "method"_a = LlrMethod::Exact,
+          "received"_a, "noise_variance"_a, "method"_a = LlrMethod::Exact,
           "LLR = log(P(b=0)/P(b=1)); positive means 0")
       .def("__repr__", &Modulation::name);
   py::class_<SquareQam, Modulation, std::shared_ptr<SquareQam>>(pymodule, "SquareQam")
@@ -652,7 +664,8 @@ void bind_link(py::module_& pymodule) {
                           "Complex Gaussian channel with the given Es/N0, for Es = 1.")
       .def(py::init<double, std::uint64_t>(), "es_n0_db"_a, "seed"_a = 0)
       .def_property("es_n0_db", &AwgnChannel::es_n0_db, &AwgnChannel::set_es_n0_db)
-      .def_property_readonly("n0", &AwgnChannel::n0, "Total noise variance over I and Q")
+      .def_property_readonly("noise_variance", &AwgnChannel::noise_variance,
+                             "Total noise variance over I and Q")
       .def("reseed", &AwgnChannel::reseed, "seed"_a)
       .def(
           "transmit",

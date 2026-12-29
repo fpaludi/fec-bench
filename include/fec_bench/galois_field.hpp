@@ -26,7 +26,7 @@ class GaloisField {
 
   static std::uint32_t default_primitive_poly(int degree);
 
-  int m() const noexcept { return tables_->degree; }
+  int degree() const noexcept { return tables_->degree; }
 
   /// Number of elements, q = 2^m.
   std::uint32_t order() const noexcept { return tables_->order; }

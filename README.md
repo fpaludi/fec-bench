@@ -4,8 +4,8 @@ Forward error correction codes in C++20 with Python interfaces, and the link aro
 
 | Code | Class | Decoder |
 |---|---|---|
-| Any linear code, from G or H | `LinearBlockCode` | Syndrome table |
-| Any cyclic code, from g(x) | `CyclicCode` | Syndrome table |
+| Any linear code, from a generator or parity-check matrix | `LinearBlockCode` | Syndrome table |
+| Any cyclic code, from a generator polynomial | `CyclicCode` | Syndrome table |
 | Hamming | `HammingCode` | Syndrome as error position |
 | Binary BCH | `BCHCode` | Berlekamp-Massey, Chien |
 | Reed-Solomon | `ReedSolomonCode` | Berlekamp-Massey, Chien, Forney |
@@ -24,14 +24,14 @@ import numpy as np
 import fec_bench as fb
 
 # Field arithmetic
-gf = fb.GaloisField(8, 0x11D)  # primitive polynomial as a bit mask
-a = gf.alpha
-a**8, gf(7) / gf(9), gf(29).log(), (a**3).minimal_polynomial()
+field = fb.GaloisField(8, 0x11D)  # primitive polynomial as a bit mask
+alpha = field.alpha
+alpha**8, field(7) / field(9), field(29).log(), (alpha**3).minimal_polynomial()
 
 # Codes
-bch = fb.BCHCode(255, t=2)
-bch.generator_poly, bch.G, bch.H
-word = bch.encode(np.random.randint(0, 2, (1000, bch.k)))  # (k,) or (frames, k)
+bch = fb.BCHCode(255, correctable_errors=2)
+bch.generator_poly, bch.generator_matrix, bch.parity_check_matrix
+word = bch.encode(np.random.randint(0, 2, (1000, bch.message_length)))  # one message or a batch
 word[:, 5] ^= 1
 result = bch.decode(word)  # .message .codeword .corrected .success
 
@@ -54,8 +54,8 @@ fb.plot_ber(sweep, pre_fec=True).figure.savefig("results/bch.png")
 - **Order.** Codewords and polynomial coefficients go from the highest degree down. Codes are systematic, message first and parity last. Symbols become bits most significant bit first.
 - **Field elements.** Bit *i* of the integer is the coefficient of *x^i*.
 - **SNR.** The channel takes Es/N0, with Es = 1 and N0 the total noise variance over I and Q. Sweeps use Eb/N0 per *information* bit unless told otherwise, so the rate loss is included: Es/N0 = Eb/N0 · R · (bits per modulation symbol).
-- **LLR.** log(P(b=0) / P(b=1)): positive means 0. Exact and max-log are available.
-- **First root.** BCH and Reed-Solomon use b = 1 by default. Many standards, such as G.709 and IEEE 802.3, use b = 0.
+- **LLR.** log(P(first_root=0) / P(first_root=1)): positive means 0. Exact and max-log are available.
+- **First root.** BCH and Reed-Solomon use `first_root=1` by default. Many standards, such as G.709 and IEEE 802.3, use 0.
 
 ## Reading the results
 
@@ -93,4 +93,4 @@ They check the codes against published generator polynomials and the independent
 scripts/lint.sh --fix
 ```
 
-C++ follows the Google style through clang-format and clang-tidy, and Python uses ruff. Both use 100 columns. Without `--fix` the script only checks, as CI does. clang-tidy rejects C++ variables shorter than three letters. The short names in the public interface, such as `n`, `k` and `t`, are the usual coding theory notation.
+C++ follows the Google style through clang-format and clang-tidy, and Python uses ruff. Both use 100 columns. Without `--fix` the script only checks, as CI does. clang-tidy rejects C++ variables shorter than three letters.

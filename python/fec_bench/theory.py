@@ -10,9 +10,9 @@ from numpy.typing import ArrayLike, NDArray
 _erfc = np.vectorize(math.erfc, otypes=[float])
 
 
-def q_function(x: ArrayLike) -> NDArray[np.float64]:
+def q_function(value: ArrayLike) -> NDArray[np.float64]:
     """Tail probability of the standard normal distribution."""
-    return 0.5 * _erfc(np.asarray(x, dtype=float) / math.sqrt(2))
+    return 0.5 * _erfc(np.asarray(value, dtype=float) / math.sqrt(2))
 
 
 def uncoded_ber(es_n0_db: ArrayLike, bits_per_symbol: int) -> NDArray[np.float64]:
@@ -26,21 +26,30 @@ def uncoded_ber(es_n0_db: ArrayLike, bits_per_symbol: int) -> NDArray[np.float64
     raise ValueError("closed form available for 2 (QPSK) and 4 (16-QAM) bits per symbol")
 
 
-def bounded_distance_fer(p: float, n: int, t: int) -> float:
-    """Probability of more than t errors in n symbols with symbol error rate p.
+def bounded_distance_fer(
+    symbol_error_probability: float, codeword_length: int, correctable_errors: int
+) -> float:
+    """Probability of more symbol errors in a codeword than the code can correct.
 
     This is the frame error rate of a decoder that corrects exactly the patterns
-    of up to t errors, when symbol errors are independent.
+    of up to `correctable_errors` errors, when symbol errors are independent.
     """
-    if p <= 0:
+    if symbol_error_probability <= 0:
         return 0.0
-    if p >= 1:
+    if symbol_error_probability >= 1:
         return 1.0
-    log_p, log_q = math.log(p), math.log1p(-p)
+    log_error = math.log(symbol_error_probability)
+    log_correct = math.log1p(-symbol_error_probability)
     total = 0.0
-    for errors in range(t + 1, n + 1):
-        log_binomial = math.lgamma(n + 1) - math.lgamma(errors + 1) - math.lgamma(n - errors + 1)
-        total += math.exp(log_binomial + errors * log_p + (n - errors) * log_q)
+    for errors in range(correctable_errors + 1, codeword_length + 1):
+        log_binomial = (
+            math.lgamma(codeword_length + 1)
+            - math.lgamma(errors + 1)
+            - math.lgamma(codeword_length - errors + 1)
+        )
+        total += math.exp(
+            log_binomial + errors * log_error + (codeword_length - errors) * log_correct
+        )
     return min(total, 1.0)
 
 

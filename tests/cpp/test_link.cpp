@@ -99,7 +99,7 @@ TEST(ModulationTest, NearestNeighboursDifferInOneBit) {
 TEST(ModulationTest, DemodulatorsMatchABruteForceSum) {
   std::mt19937 rng(3);
   std::normal_distribution<double> noise(0.0, 0.8);
-  for (int axis_bits : {1, 2}) {
+  for (int axis_bits : {1, 2, 3}) {
     const SquareQam qam(axis_bits);
     for (double noise_variance : {0.05, 0.3, 2.0}) {
       for (int trial = 0; trial < 50; ++trial) {
@@ -159,6 +159,29 @@ TEST(AwgnChannelTest, AddsNoiseOfVarianceN0) {
   ASSERT_NEAR(real / count, expected, 0.01 * expected);
   ASSERT_NEAR(imag / count, expected, 0.01 * expected);
   ASSERT_LT(std::abs(cross / count), 0.01 * expected);
+}
+
+TEST(AwgnChannelTest, NoiseIsGaussianIntoTheTails) {
+  // Arrange
+  AwgnChannel channel(-10.0 * std::log10(2.0), 8);  // unit variance in each of I and Q
+  const std::vector<Complex> zeros(2'000'000);
+
+  // Act
+  const auto received = channel.transmit(zeros);
+
+  // Assert
+  const double count = 4e6;
+  for (double limit : {0.0, 0.5, 1.0, 2.0, 3.0, 3.6, 3.7, 4.0, 4.5}) {
+    double above = 0;
+    double below = 0;
+    for (const Complex& sample : received) {
+      above += (sample.real() > limit ? 1 : 0) + (sample.imag() > limit ? 1 : 0);
+      below += (sample.real() < -limit ? 1 : 0) + (sample.imag() < -limit ? 1 : 0);
+    }
+    const double expected = count * std::erfc(limit / std::sqrt(2.0)) / 2;
+    ASSERT_NEAR(above, expected, 5 * std::sqrt(expected)) << "above " << limit;
+    ASSERT_NEAR(below, expected, 5 * std::sqrt(expected)) << "below " << -limit;
+  }
 }
 
 TEST(AwgnChannelTest, TheSameSeedRepeatsTheNoise) {

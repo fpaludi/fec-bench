@@ -35,8 +35,8 @@ const GaloisField::Tables* GaloisField::tables_for(int degree, std::uint32_t pol
   tables->degree = degree;
   tables->order = order;
   tables->poly = poly;
-  tables->exp.resize(2 * (order - 1));
-  tables->log.assign(order, 0);
+  tables->exp.assign(4 * (order - 1) + 1, 0);
+  tables->log.assign(order, 2 * (order - 1));
 
   // Walk 1, a, a^2, ... The polynomial is primitive iff the walk visits all
   // q-1 non-zero elements before returning to 1.

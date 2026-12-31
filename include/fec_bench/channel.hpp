@@ -48,7 +48,6 @@ class AwgnChannel {
  private:
   double es_n0_db_ = 0.0, noise_variance_ = 1.0;
   std::mt19937_64 rng_;
-  std::normal_distribution<double> normal_{0.0, 1.0};
 };
 
 /// Converts Eb/N0 to Es/N0 = Eb/N0 * rate * bits_per_symbol, in dB.

@@ -80,8 +80,9 @@ class SquareQam : public Modulation {
  private:
   void axis_llr(double sample, double noise_variance, LlrMethod method, double* out) const;
   int bits_per_axis_;
-  double scale_;                // half the distance between neighbouring levels
-  std::vector<double> levels_;  // amplitude by Gray label
+  double scale_;                    // half the distance between neighbouring levels
+  std::vector<double> levels_;      // amplitude by Gray label
+  std::vector<double> thresholds_;  // halfway between neighbouring levels, from the top down
 };
 
 /// Gray-mapped QPSK, 2 bits per symbol.

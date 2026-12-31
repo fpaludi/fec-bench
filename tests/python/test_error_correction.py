@@ -105,3 +105,25 @@ def test_capability_and_error_free_decoding(code: fb.BlockCode, capability: int)
     assert result.success
     assert result.corrected == 0
     np.testing.assert_array_equal(result.message, message)
+
+
+@pytest.mark.parametrize(
+    ("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None)
+)
+def test_decodes_a_batch(code: fb.BlockCode, capability: int) -> None:
+    """Frame i has i errors, so a frame or a symbol in the wrong place is noticed."""
+    rng = np.random.default_rng(1)
+    messages = rng.integers(0, code.field.order, (capability + 1, code.message_length))
+    codewords = np.array([code.encode(message) for message in messages])
+    np.testing.assert_array_equal(code.encode(messages), codewords)
+    received = np.array([
+        add_errors(code, word, rng.choice(code.codeword_length, errors, replace=False), rng)
+        for errors, word in enumerate(codewords)
+    ])
+
+    result = code.decode(received)
+
+    assert result.success.tolist() == [True] * (capability + 1)
+    assert result.corrected.tolist() == list(range(capability + 1))
+    np.testing.assert_array_equal(result.codeword, codewords)
+    np.testing.assert_array_equal(result.message, messages)

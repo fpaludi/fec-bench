@@ -39,12 +39,12 @@ for point in sweep.points[::2]:
 ```
 
 ```text
-3.0 dB   pre-FEC 2.7e-02   post-FEC 3.0e-02   frame errors 251/256
-4.0 dB   pre-FEC 1.5e-02   post-FEC 1.7e-02   frame errors 243/320
-5.0 dB   pre-FEC 7.8e-03   post-FEC 6.1e-03   frame errors 217/640
-6.0 dB   pre-FEC 3.2e-03   post-FEC 8.2e-04   frame errors 206/4224
-7.0 dB   pre-FEC 1.1e-03   post-FEC 4.4e-05   frame errors 200/71488
-8.0 dB   pre-FEC 2.9e-04   post-FEC 1.1e-06   frame errors 28/418432
+3.0 dB   pre-FEC 2.7e-02   post-FEC 3.0e-02   frame errors 222/224
+4.0 dB   pre-FEC 1.5e-02   post-FEC 1.6e-02   frame errors 203/288
+5.0 dB   pre-FEC 7.1e-03   post-FEC 4.9e-03   frame errors 201/736
+6.0 dB   pre-FEC 3.2e-03   post-FEC 8.5e-04   frame errors 200/4096
+7.0 dB   pre-FEC 1.1e-03   post-FEC 4.6e-05   frame errors 200/68896
+8.0 dB   pre-FEC 2.9e-04   post-FEC 1.4e-06   frame errors 35/418432
 ```
 
 - **Pre-FEC BER** is the bit error rate of the channel, before decoding.
@@ -90,8 +90,8 @@ print(f"net coding gain: {sweep.net_coding_gain(1e-5):.2f} dB")
 ```
 
 ```text
-Eb/N0 for a BER of 1e-5: 7.43 dB
-net coding gain: 2.15 dB
+Eb/N0 for a BER of 1e-5: 7.42 dB
+net coding gain: 2.17 dB
 ```
 
 Both interpolate between the points and never extrapolate, so the sweep must cross the target BER. If it does not, they raise a `ValueError`. Smaller SNR steps give a more precise value. `net_coding_gain` needs QPSK or 16-QAM, which have a closed form for the uncoded BER.
@@ -152,7 +152,7 @@ print("wrong frames after decoding:", np.sum(np.any(result.message != messages, 
 ```
 
 ```text
-wrong bits before decoding: 23 of 12000
+wrong bits before decoding: 22 of 12000
 wrong frames after decoding: 0 of 200
 ```
 

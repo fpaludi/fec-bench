@@ -64,12 +64,14 @@ std::vector<Symbol> bits_to_symbols(std::span<const Symbol> bits, int bits_per_s
     throw std::invalid_argument("bit count is not a multiple of bits_per_symbol");
   }
   std::vector<Symbol> symbols(bits.size() / width, 0);
-  for (std::size_t index = 0; index < bits.size(); ++index) {
-    if (bits[index] > 1) {
-      throw std::invalid_argument("bits must be 0 or 1");
+  auto next = bits.begin();
+  for (Symbol& symbol : symbols) {
+    for (std::size_t count = 0; count < width; ++count, ++next) {
+      if (*next > 1) {
+        throw std::invalid_argument("bits must be 0 or 1");
+      }
+      symbol = static_cast<Symbol>((symbol << 1) | *next);
     }
-    Symbol& symbol = symbols[index / width];
-    symbol = static_cast<Symbol>((symbol << 1) | bits[index]);
   }
   return symbols;
 }

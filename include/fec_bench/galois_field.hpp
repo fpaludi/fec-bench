@@ -68,9 +68,6 @@ class GaloisField {
   /// @param right Second factor.
   /// @return The product.
   Symbol mul(Symbol left, Symbol right) const noexcept {
-    if (left == 0 || right == 0) {
-      return 0;
-    }
     return tables_->exp[tables_->log[left] + tables_->log[right]];
   }
 
@@ -133,8 +130,10 @@ class GaloisField {
     int degree;
     std::uint32_t order;
     std::uint32_t poly;
-    std::vector<Symbol> exp;         // alpha^i for i in [0, 2(q-1)): no modulo in mul
-    std::vector<std::uint32_t> log;  // log[0] is unused
+    // alpha^i for i in [0, 2(q-1)), so mul needs no modulo, and zeros from there on.
+    // log[0] points to the first zero, so mul needs no special case for zero either.
+    std::vector<Symbol> exp;
+    std::vector<std::uint32_t> log;
   };
 
   static const Tables* tables_for(int degree, std::uint32_t poly);

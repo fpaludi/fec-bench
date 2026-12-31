@@ -29,6 +29,9 @@ SquareQam::SquareQam(int bits_per_axis) : bits_per_axis_(bits_per_axis) {
     levels_[static_cast<std::size_t>(position ^ (position >> 1))] =
         scale_ * (count - 1 - 2 * position);
   }
+  for (int position = 0; position < count - 1; ++position) {
+    thresholds_.push_back(scale_ * (count - 2 - 2 * position));
+  }
 }
 
 std::string SquareQam::name() const {
@@ -59,15 +62,17 @@ std::vector<Complex> SquareQam::modulate(std::span<const Symbol> bits) const {
 }
 
 std::vector<Symbol> SquareQam::demodulate_hard(std::span<const Complex> received) const {
-  const int count = 1 << bits_per_axis_;
-  std::vector<Symbol> bits;
-  bits.reserve(received.size() * static_cast<std::size_t>(bits_per_symbol()));
+  std::vector<Symbol> bits(received.size() * static_cast<std::size_t>(bits_per_symbol()));
+  auto next = bits.begin();
   const auto slice = [&](double sample) {
-    const double from_top = std::round((count - 1 - sample / scale_) / 2.0);
-    const int position = static_cast<int>(std::clamp(from_top, 0.0, count - 1.0));
+    // Counting thresholds has no branch that depends on the noise, which makes it fast.
+    int position = 0;  // from the top level down
+    for (double threshold : thresholds_) {
+      position += sample <= threshold ? 1 : 0;
+    }
     const int label = position ^ (position >> 1);
     for (int bit = bits_per_axis_ - 1; bit >= 0; --bit) {
-      bits.push_back((label >> bit) & 1);
+      *next++ = (label >> bit) & 1;
     }
   };
   for (const Complex& sample : received) {

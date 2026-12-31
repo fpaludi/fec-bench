@@ -130,14 +130,16 @@ std::string BCHCode::name() const {
 }
 
 std::vector<Symbol> BCHCode::power_sums(std::span<const Symbol> received) const {
-  std::vector<Symbol> sums(static_cast<std::size_t>(distance_ - 1));
-  for (std::size_t index = 0; index < sums.size(); ++index) {
-    const Symbol point = beta_pow(first_root_ + static_cast<std::int64_t>(index));
-    Symbol value = 0;
-    for (Symbol symbol : received) {
-      value = locator_.mul(value, point) ^ symbol;  // Horner
+  std::vector<Symbol> points(static_cast<std::size_t>(distance_ - 1));
+  for (std::size_t index = 0; index < points.size(); ++index) {
+    points[index] = beta_pow(first_root_ + static_cast<std::int64_t>(index));
+  }
+  // Horner at every point at once, which is much faster than one point after another.
+  std::vector<Symbol> sums(points.size(), 0);
+  for (Symbol symbol : received) {
+    for (std::size_t index = 0; index < sums.size(); ++index) {
+      sums[index] = locator_.mul(sums[index], points[index]) ^ symbol;
     }
-    sums[index] = value;
   }
   return sums;
 }

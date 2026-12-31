@@ -40,24 +40,20 @@ std::vector<Symbol> CyclicCode::encode(std::span<const Symbol> message) const {
     return word;
   }
 
-  // Division register: reg[0] holds the highest degree, parity_count - 1.
+  // Division register: reg[0] holds the highest degree, parity_count - 1. The extra
+  // zero at the end is what the shift brings in.
   std::vector<Symbol> low_coeffs(parity_count);
-  std::vector<Symbol> reg(parity_count, 0);
+  std::vector<Symbol> reg(parity_count + 1, 0);
   for (std::size_t index = 0; index < parity_count; ++index) {
     low_coeffs[index] = generator_poly_.coeff(static_cast<int>(parity_count - 1 - index));
   }
   for (Symbol symbol : message) {
     const Symbol feedback = symbol ^ reg[0];
-    std::shift_left(reg.begin(), reg.end(), 1);
-    reg[parity_count - 1] = 0;
-    if (feedback == 0) {
-      continue;
-    }
     for (std::size_t index = 0; index < parity_count; ++index) {
-      reg[index] ^= field().mul(feedback, low_coeffs[index]);
+      reg[index] = reg[index + 1] ^ field().mul(feedback, low_coeffs[index]);
     }
   }
-  word.insert(word.end(), reg.begin(), reg.end());
+  word.insert(word.end(), reg.begin(), reg.end() - 1);
   return word;
 }
 

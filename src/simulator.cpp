@@ -127,7 +127,8 @@ SimulationResult simulate(const BlockCode& code, const Modulation& modulation,
   }
 
   const int coded_bits = code.codeword_length() * code.bits_per_symbol();
-  const int frames_per_batch = std::max(1, 16384 / coded_bits);
+  // Small enough for the samples of a batch to stay in the fastest caches.
+  const int frames_per_batch = std::max(1, 8192 / coded_bits);
 
   std::mutex mutex;
   std::condition_variable finished;

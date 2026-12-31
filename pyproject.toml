@@ -1,0 +1,75 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "fec-bench"
+version = "0.1.0"
+description = "Forward error correction codes in C++ with Python interfaces, and BER vs SNR benchmarking"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+
+[dependency-groups]
+# numba, used by galois, does not work with the newest NumPy releases yet.
+dev = ["pytest>=8", "galois>=0.4", "numpy<2.4"]
+
+[tool.scikit-build]
+minimum-version = "0.10"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["python/fec_bench"]
+cmake.build-type = "Release"
+
+[tool.uv]
+# Rebuild the extension when any C++ source changes.
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "CMakeLists.txt" },
+  { file = "include/**/*.hpp" },
+  { file = "src/**/*.cpp" },
+  { file = "python/**/*.cpp" },
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["python", "tests/python"]
+preview = true
+
+[tool.ruff.lint]
+explicit-preview-rules = true
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF",
+  "ANN",                               # every signature typed
+  "PGH",                               # no bare type: ignore or noqa
+  "FBT",                               # no positional booleans
+  "BLE",                               # no blind except
+  "TID",                               # tidy imports
+  "PLR0917",                           # at most 3 positional parameters
+  "PT",                                # one pytest style
+  "ARG",                               # no unused parameters
+  "ERA",                               # no commented-out code
+  "C4", "PIE", "RET", "PERF", "FURB",  # plain comprehensions, returns and loops
+  "PTH",                               # pathlib, not os.path
+  "DTZ",                               # timezone-aware datetimes
+  "T20",                               # no print in the library
+  "D",                                 # public names have docstrings, in Google style
+  "DOC102", "DOC201", "DOC501",        # they cover every argument, return value and exception
+  "PLC0415",                           # imports at the top
+]
+ignore = [
+  "D105",  # magic methods: their meaning is the protocol's
+  "D107",  # __init__: the class docstring covers construction
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-positional-args = 3
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0917", "D1", "DOC"]

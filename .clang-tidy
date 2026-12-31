@@ -1,0 +1,50 @@
+# The disabled checks do not suit this code: seeds are fixed on purpose, field
+# arithmetic is bitwise and small, and the tests share one global generator.
+Checks: >
+  -*,
+  clang-diagnostic-documentation*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-random-generator-seed,
+  -bugprone-signed-bitwise,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-optional-access,
+  performance-*,
+  -performance-enum-size,
+  -performance-inefficient-vector-operation,
+  readability-braces-around-statements,
+  readability-identifier-length,
+  readability-identifier-naming,
+  readability-isolate-declaration
+WarningsAsErrors: '*'
+# Doxygen comments must match the parameters they describe.
+ExtraArgs: ['-Wdocumentation']
+HeaderFilterRegex: '(include/fec_bench|tests/cpp)/'
+CheckOptions:
+  # Every variable needs at least three letters, loop counters included.
+  readability-identifier-length.MinimumVariableNameLength: 3
+  readability-identifier-length.MinimumParameterNameLength: 3
+  readability-identifier-length.MinimumLoopCounterNameLength: 3
+  readability-identifier-length.MinimumExceptionNameLength: 3
+  readability-identifier-length.IgnoredVariableNames: ''
+  readability-identifier-length.IgnoredParameterNames: ''
+  readability-identifier-length.IgnoredLoopCounterNames: ''
+  readability-identifier-length.IgnoredExceptionVariableNames: ''
+  # Types CamelCase, everything else lower_case, private members end in "_".
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.MethodCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.StaticConstantCase: CamelCase
+  readability-identifier-naming.StaticConstantPrefix: k

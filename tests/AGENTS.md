@@ -2,6 +2,7 @@
 
 A test that passes for wrong code is worse than no test. Before you finish one, name a plausible bug it must catch, such as a reversed bit order, an off-by-one in the number of correctable errors, or the right length with wrong symbols. If the test would still pass with that bug, make it stronger.
 
+- **Arrange, act, assert.** Each test checks one behaviour, in blocks with the comments `Arrange`, `Act` and `Assert`. Leave out an empty block, and write `Act and assert` where one line does both, as in an expected exception or a table of one-line checks. In a loop over cases, the blocks go inside the loop. `Arrange` may assert a precondition.
 - **Assert the content, not only its form.** Compare the whole array, matrix or polynomial with the expected one. A length, shape, dtype, `> 0` or `is not None` can go next to that comparison, but does not replace it.
 
   ```python

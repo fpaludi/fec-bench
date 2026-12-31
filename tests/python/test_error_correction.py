@@ -79,14 +79,17 @@ def add_errors(
 
 @pytest.mark.parametrize(("code", "errors", "pattern"), CASES)
 def test_recovers_the_codeword(code: fb.BlockCode, errors: int, pattern: str) -> None:
+    # Arrange
     rng = make_rng(code, errors, pattern)
     message = rng.integers(0, code.field.order, code.message_length)
     codeword = code.encode(message)
     received = add_errors(code, codeword, PATTERNS[pattern](code.codeword_length, errors, rng), rng)
     assert np.count_nonzero(received != codeword) == errors
 
+    # Act
     result = code.decode(received)
 
+    # Assert
     assert result.success
     assert result.corrected == errors
     np.testing.assert_array_equal(result.codeword, codeword)
@@ -98,10 +101,21 @@ def test_recovers_the_codeword(code: fb.BlockCode, errors: int, pattern: str) ->
 @pytest.mark.parametrize(
     ("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None)
 )
-def test_capability_and_error_free_decoding(code: fb.BlockCode, capability: int) -> None:
+def test_reports_its_capability(code: fb.BlockCode, capability: int) -> None:
+    # Act and assert
     assert code.correctable_errors == capability
+
+
+@pytest.mark.parametrize("code", [code for code, _ in CODES], ids=lambda code: code.name)
+def test_decodes_without_errors(code: fb.BlockCode) -> None:
+    # Arrange
     message = np.random.default_rng(0).integers(0, code.field.order, code.message_length)
-    result = code.decode(code.encode(message))
+    codeword = code.encode(message)
+
+    # Act
+    result = code.decode(codeword)
+
+    # Assert
     assert result.success
     assert result.corrected == 0
     np.testing.assert_array_equal(result.message, message)
@@ -110,19 +124,37 @@ def test_capability_and_error_free_decoding(code: fb.BlockCode, capability: int)
 @pytest.mark.parametrize(
     ("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None)
 )
+def test_encodes_a_batch(code: fb.BlockCode, capability: int) -> None:
+    # Arrange
+    messages = np.random.default_rng(1).integers(
+        0, code.field.order, (capability + 1, code.message_length)
+    )
+
+    # Act
+    codewords = code.encode(messages)
+
+    # Assert
+    np.testing.assert_array_equal(codewords, [code.encode(message) for message in messages])
+
+
+@pytest.mark.parametrize(
+    ("code", "capability"), CODES, ids=lambda value: getattr(value, "name", None)
+)
 def test_decodes_a_batch(code: fb.BlockCode, capability: int) -> None:
     """Frame i has i errors, so a frame or a symbol in the wrong place is noticed."""
+    # Arrange
     rng = np.random.default_rng(1)
     messages = rng.integers(0, code.field.order, (capability + 1, code.message_length))
     codewords = np.array([code.encode(message) for message in messages])
-    np.testing.assert_array_equal(code.encode(messages), codewords)
     received = np.array([
         add_errors(code, word, rng.choice(code.codeword_length, errors, replace=False), rng)
         for errors, word in enumerate(codewords)
     ])
 
+    # Act
     result = code.decode(received)
 
+    # Assert
     assert result.success.tolist() == [True] * (capability + 1)
     assert result.corrected.tolist() == list(range(capability + 1))
     np.testing.assert_array_equal(result.codeword, codewords)

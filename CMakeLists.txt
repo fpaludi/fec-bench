@@ -59,6 +59,7 @@ if(FEC_BENCH_BUILD_TESTS)
     tests/cpp/test_galois.cpp
     tests/cpp/test_linear_codes.cpp
     tests/cpp/test_bch_rs.cpp
+    tests/cpp/test_every_code.cpp
     tests/cpp/test_link.cpp)
   target_link_libraries(fec_bench_tests PRIVATE fec_bench_core GTest::gtest_main)
   target_compile_options(fec_bench_tests PRIVATE -Wall -Wextra)

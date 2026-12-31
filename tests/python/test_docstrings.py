@@ -40,7 +40,10 @@ def documented_arguments(text: str) -> set[str]:
     ("name", "member"), [pytest.param(*pair, id=pair[0]) for pair in public_members()]
 )
 def test_docstring_is_complete(name: str, member: object) -> None:
+    # Act
     text = inspect.getdoc(member) or ""
+
+    # Assert
     if isinstance(member, property):
         assert text, f"{name} has no docstring"
     elif inspect.isclass(member):

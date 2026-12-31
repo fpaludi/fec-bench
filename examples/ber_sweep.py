@@ -4,6 +4,7 @@ uv run examples/ber_sweep.py --min-frame-errors 200 --seed 1
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import matplotlib
@@ -48,9 +49,9 @@ for axes, modulation in zip(panels, [fb.QPSK(), fb.QAM16()], strict=True):
             max_info_bits=args.max_info_bits,
             verbose=True,
         )
-        result.to_csv(
-            args.out / f"{modulation.name}_{code.codeword_length}_{code.message_length}.csv"
-        )
+        # The full name, as different codes can share the same lengths.
+        name = re.sub(r"\W+", "_", f"{modulation.name} {code.name}").strip("_")
+        result.to_csv(args.out / f"{name}.csv")
         try:
             print(f"  net coding gain at BER 1e-5: {result.net_coding_gain(1e-5):.2f} dB")
         except ValueError as reason:  # use more bits or finer SNR steps

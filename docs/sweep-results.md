@@ -11,10 +11,10 @@ Four hard-decision codes over QPSK and 16-QAM, simulated with this library. All 
 | Code | Rate | Corrects | QPSK: Eb/N0 | QPSK: gain | 16-QAM: Eb/N0 | 16-QAM: gain |
 |---|---|---|---|---|---|---|
 | Uncoded, theory | 1 | - | 9.59 dB | - | 13.43 dB | - |
-| Hamming(127,120) | 0.945 | 1 bit | 8.10 dB | 1.49 dB | 11.88 dB | 1.55 dB |
-| BCH(255,239) | 0.937 | 2 bits | 7.45 dB | 2.14 dB | 11.18 dB | 2.26 dB |
-| RS(255,239), G.709 | 0.937 | 8 symbols of 8 bits | 6.79 dB | 2.80 dB | 10.51 dB | 2.92 dB |
-| RS(544,514), KP4 | 0.945 | 15 symbols of 10 bits | 6.78 dB | 2.81 dB | 10.50 dB | 2.94 dB |
+| Hamming(127,120) | 0.945 | 1 bit | 8.11 dB | 1.48 dB | 11.94 dB | 1.49 dB |
+| BCH(255,239) | 0.937 | 2 bits | 7.42 dB | 2.16 dB | 11.17 dB | 2.26 dB |
+| RS(255,239), G.709 | 0.937 | 8 symbols of 8 bits | 6.80 dB | 2.79 dB | 10.54 dB | 2.89 dB |
+| RS(544,514), KP4 | 0.945 | 15 symbols of 10 bits | 6.79 dB | 2.80 dB | 10.49 dB | 2.94 dB |
 
 The gain is the [net coding gain](ber-sweeps.md#coding-gain), with the rate loss discounted.
 
@@ -27,11 +27,11 @@ The gain is the [net coding gain](ber-sweeps.md#coding-gain), with the rate loss
 
 ## How far to trust them
 
-Each point stops at 200 wrong frames or 100 million information bits. The second limit comes first below a BER of about 1e-5 for the Reed-Solomon codes and 5e-6 for the others, and the lowest points rest on a handful of errors: see their wide whiskers, and do not read the small bumps in the BCH tail as an error floor. The channel is ideal Gaussian noise, without interference, phase noise or bursts.
+Each point stops at 200 wrong frames or 100 million information bits. The second limit comes first below a BER of about 1e-5 for the Reed-Solomon codes and 5e-6 for the others, and the lowest points rest on a handful of errors: see their wide whiskers, and do not read the small bumps in the tails as an error floor. The channel is ideal Gaussian noise, without interference, phase noise or bursts.
 
 ## Reproduce or replace them
 
-This command writes the plot and the CSV files in [`sweeps`](sweeps), and prints the gains. It takes about a minute with 16 threads.
+This command writes the plot and the CSV files in [`sweeps`](sweeps), and prints the gains. It takes about half a minute with 16 threads.
 
 ```bash
 uv run examples/ber_sweep.py --min-frame-errors 200 --seed 1 --out docs/sweeps

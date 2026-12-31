@@ -5,7 +5,7 @@ A test that passes for wrong code is worse than no test. Before you finish one, 
 - **Assert the content, not only its form.** Compare the whole array, matrix or polynomial with the expected one. A length, shape, dtype, `> 0` or `is not None` can go next to that comparison, but does not replace it.
 
   ```python
-  assert result.message.shape == (3, 7)                   # loose: passes with wrong bits
+  assert result.message.shape == (3, 7)  # loose: passes with wrong bits
   np.testing.assert_array_equal(result.message, messages)  # strict
   ```
 

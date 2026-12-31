@@ -13,41 +13,59 @@ Forward error correction codes in C++20 with Python interfaces, and the link aro
 
 Not included yet: LDPC, product codes (TPC), Reed-Solomon erasures. A soft decoder plugs in by overriding `BlockCode::decode_llr`.
 
+## Contents
+
+- [Start](#start)
+- [Guides](#guides)
+- [Results](#results)
+- [Conventions](#conventions)
+- [Layout](#layout)
+- [Tests](#tests)
+- [Style](#style)
+
 ## Start
 
 ```bash
 uv sync
 ```
 
+Encode a batch of messages, flip a bit in each codeword, and decode:
+
 ```python
 import numpy as np
 import fec_bench as fb
 
-# Field arithmetic
-field = fb.GaloisField(8, 0x11D)  # primitive polynomial as a bit mask
-alpha = field.alpha
-alpha**8, field(7) / field(9), field(29).log(), (alpha**3).minimal_polynomial()
-
-# Codes
 bch = fb.BCHCode(255, correctable_errors=2)
-bch.generator_poly, bch.generator_matrix, bch.parity_check_matrix
-word = bch.encode(np.random.randint(0, 2, (1000, bch.message_length)))  # one message or a batch
-word[:, 5] ^= 1
-result = bch.decode(word)  # .message .codeword .corrected .success
-
-# From polynomials and matrices
-fb.CyclicCode(7, 0b1011)  # x^3 + x + 1
-fb.CyclicCode.generator_matrix_from_poly(7, 0b1011, systematic=False)
-fb.LinearBlockCode.from_parity_check([[1, 1, 0, 1, 0], [0, 1, 1, 0, 1]])
-
-# BER vs Eb/N0
-sweep = fb.sweep(bch, fb.QPSK(), np.arange(3, 9, 0.5), min_frame_errors=200, seed=1)
-sweep.net_coding_gain(1e-5)
-sweep.to_csv("results/bch.csv")
-fb.plot_ber(sweep, pre_fec=True).figure.savefig("results/bch.png")
+messages = np.random.randint(0, 2, (1000, bch.message_length))
+words = bch.encode(messages)
+words[:, 5] ^= 1
+result = bch.decode(words)
+assert np.array_equal(result.message, messages)
 ```
 
-`examples/ber_sweep.py` compares four codes over both modulations.
+Measure its BER over QPSK, and plot it:
+
+```python
+sweep = fb.sweep(bch, fb.QPSK(), np.arange(3, 9, 0.5))
+sweep.to_csv("results/bch.csv")
+fb.plot_ber(sweep).figure.savefig("results/bch.png")
+```
+
+## Guides
+
+Each guide goes step by step, with examples and their output.
+
+1. [Finite fields](docs/finite-fields.md): elements, logarithms and minimal polynomials.
+2. [Codes](docs/codes.md): encode and decode, what happens with too many errors, and how to choose and build each code.
+3. [Polynomials and matrices](docs/polynomials-and-matrices.md): look inside a code, or define one from its generator polynomial or matrix.
+4. [BER sweeps](docs/ber-sweeps.md): simulate a link, measure the coding gain, plot, and read the results.
+5. [Sweep results](docs/sweep-results.md): four codes compared over QPSK and 16-QAM.
+
+## Results
+
+[![Post-FEC BER against Eb/N0 of four codes, over QPSK and 16-QAM](docs/sweeps/ber.png)](docs/sweep-results.md)
+
+[Sweep results](docs/sweep-results.md) has the coding gains, how to read them, and the command to reproduce them.
 
 ## Conventions
 
@@ -57,21 +75,14 @@ fb.plot_ber(sweep, pre_fec=True).figure.savefig("results/bch.png")
 - **LLR.** log(P(first_root=0) / P(first_root=1)): positive means 0. Exact and max-log are available.
 - **First root.** BCH and Reed-Solomon use `first_root=1` by default. Many standards, such as G.709 and IEEE 802.3, use 0.
 
-## Reading the results
-
-- A point stops at `min_frame_errors` wrong frames or `max_info_bits`, whichever comes first.
-- Results depend on `seed` and not on the number of threads.
-- Whiskers are 95% intervals. For the post-FEC BER they are computed between frames, as errors come in bursts after decoding.
-- Points without errors are not drawn in BER plots, but they stay in the CSV. FER plots show them as a hollow triangle at their 95% upper limit: a bound, not a measurement.
-- `undetected_errors` counts wrong frames that the decoder reported as good.
-- The present codes decode hard decisions, so `demapper="llr"` gives the same BER as `"hard"`.
-
 ## Layout
 
 ```
 include/fec_bench, src    C++ core
 python/bindings.cpp       pybind11 module
 python/fec_bench          sweep, theory and plots
+docs                      guides and sweep results
+examples                  comparison of four codes
 tests/cpp, tests/python   GoogleTest and pytest
 ```
 

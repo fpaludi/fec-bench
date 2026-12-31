@@ -66,8 +66,12 @@ TEST(BCHCodeTest, CorrectsEveryPatternOfUpTo3Errors) {
 TEST(BCHCodeTest, FromGeneratorPolyRecoversItsRoots) {
   const BCHCode reference(255, 5);
   const auto code = BCHCode::from_generator_poly(255, reference.generator_poly());
+  ASSERT_EQ(code->generator_poly(), reference.generator_poly());
+  // The roots are beta^1 to beta^10: neither 0 nor 11 is in the cyclotomic coset of
+  // 1, 3, 5, 7 or 9 modulo 255, so the run cannot be longer.
   ASSERT_EQ(code->first_root(), 1);
-  ASSERT_GE(code->correctable_errors(), 5);
+  ASSERT_EQ(code->designed_distance(), 11);
+  ASSERT_EQ(code->correctable_errors(), 5);
   check_code(*code, 30);
 }
 

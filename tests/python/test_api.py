@@ -23,23 +23,32 @@ def test_field_elements() -> None:
         field(1) + fb.GaloisField(4)(1)
     with pytest.raises(ValueError, match="zero has no inverse"):
         field(0).inv()
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="expected integers"):
         field.mul(1.5, 2)
 
 
 def test_shapes_and_types() -> None:
     code = fb.BCHCode(15, 2)
-    one = code.encode(np.ones(7, dtype=int))
-    assert one.shape == (15,)
+    # Multiples of g(x) = x^8 + x^7 + x^6 + x^4 + 1: g, (x + 1) g, and their sum x g.
+    messages = np.array([[0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1, 1]])
+    parity = [[1, 1, 0, 1, 0, 0, 0, 1], [0, 1, 1, 1, 0, 0, 1, 1], [1, 0, 1, 0, 0, 0, 1, 0]]
+    words = np.hstack([messages, parity])
+    one = code.encode(messages[1])
     assert one.dtype == np.uint8
-    batch = code.encode(np.ones((3, 7), dtype=bool))
-    assert batch.shape == (3, 15)
+    np.testing.assert_array_equal(one, words[1])
+    batch = code.encode(messages.astype(bool))
+    assert batch.dtype == np.uint8
+    np.testing.assert_array_equal(batch, words)
     result = code.decode(batch)
-    assert result.message.shape == (3, 7)
-    assert result.corrected.shape == result.success.shape == (3,)
+    np.testing.assert_array_equal(result.message, messages)
+    np.testing.assert_array_equal(result.codeword, words)
+    assert result.corrected.tolist() == [0, 0, 0]
+    assert result.success.tolist() == [True, True, True]
     single = code.decode(one)
     assert single.success is True
     assert single.corrected == 0
+    np.testing.assert_array_equal(single.message, messages[1])
+    np.testing.assert_array_equal(single.codeword, words[1])
     assert code.encode(np.zeros((0, 7), dtype=int)).shape == (0, 15)
     wide = fb.ShortenedCode(fb.ReedSolomonCode(1023, 993, first_root=0), 479)
     assert wide.encode(np.full(514, 1023)).dtype == np.uint16
@@ -49,7 +58,7 @@ def test_shapes_and_types() -> None:
     for bad in (np.full(7, 2), np.full(7, -1)):
         with pytest.raises(ValueError, match="symbol"):
             code.encode(bad)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="expected an array of integers"):
         code.encode(np.ones(7))
 
 
@@ -61,6 +70,10 @@ def test_syndrome_of_the_decoded_word() -> None:
     received[2, :2] ^= 1  # one error too many: detected, not corrected
     result = code.decode(received)
     assert result.success.tolist() == [True, True, False]
+    assert result.corrected.tolist() == [0, 1, 0]
+    # The failed frame comes back as it was received.
+    np.testing.assert_array_equal(result.codeword, [word, word, received[2]])
+    np.testing.assert_array_equal(result.message, [word[:4], word[:4], received[2, :4]])
     assert result.syndrome.shape == (3, 4)
     assert not result.syndrome[:2].any()
     assert np.array_equal(result.syndrome[2], code.syndrome(received[2]))
@@ -120,5 +133,6 @@ def test_link_chain_by_hand() -> None:
     assert 0 < np.sum(hard != bits) < 200
     from_llr = code.decode_llr(llr)
     from_hard = code.decode(fb.bits_to_symbols(hard, 4))
-    assert np.array_equal(from_llr.message, from_hard.message)
+    for attribute in ("message", "codeword", "corrected", "success", "syndrome"):
+        np.testing.assert_array_equal(getattr(from_llr, attribute), getattr(from_hard, attribute))
     assert np.mean(np.all(from_llr.message == message, axis=1)) > 0.95

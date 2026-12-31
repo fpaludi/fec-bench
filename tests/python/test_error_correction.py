@@ -90,6 +90,8 @@ def test_recovers_the_codeword(code: fb.BlockCode, errors: int, pattern: str) ->
     assert result.success
     assert result.corrected == errors
     np.testing.assert_array_equal(result.codeword, codeword)
+    assert result.syndrome.shape == (code.codeword_length - code.message_length,)
+    assert not result.syndrome.any()
     np.testing.assert_array_equal(result.message, message)
 
 

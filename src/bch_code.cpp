@@ -213,7 +213,7 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   const auto syndromes = power_sums(received);
   std::vector<Symbol> word(received.begin(), received.end());
   if (std::all_of(syndromes.begin(), syndromes.end(), [](Symbol symbol) { return symbol == 0; })) {
-    return {extract_message(word), std::move(word), 0, true};
+    return make_result(std::move(word), 0, true);
   }
 
   const auto [lambda, error_count] = berlekamp_massey(locator_, syndromes);
@@ -242,8 +242,7 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   for (std::size_t error = 0; error < degrees.size(); ++error) {
     word[static_cast<std::size_t>(codeword_length() - 1 - degrees[error])] ^= values[error];
   }
-  auto message = extract_message(word);
-  return {std::move(message), std::move(word), error_count, true};
+  return make_result(std::move(word), error_count, true);
 }
 
 }  // namespace fec_bench

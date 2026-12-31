@@ -53,6 +53,28 @@ def test_shapes_and_types() -> None:
         code.encode(np.ones(7))
 
 
+def test_syndrome_of_the_decoded_word() -> None:
+    code = fb.ExtendedCode(fb.HammingCode(3))
+    word = code.encode([1, 0, 1, 1])
+    received = np.array([word, word, word])
+    received[1, 0] ^= 1  # corrected
+    received[2, :2] ^= 1  # one error too many: detected, not corrected
+    result = code.decode(received)
+    assert result.success.tolist() == [True, True, False]
+    assert result.syndrome.shape == (3, 4)
+    assert not result.syndrome[:2].any()
+    assert np.array_equal(result.syndrome[2], code.syndrome(received[2]))
+    assert result.syndrome[2].any()
+
+    # Three errors lead to another codeword, whose syndrome is also zero.
+    received[0, :3] ^= 1
+    wrong = code.decode(received[0])
+    assert not np.array_equal(wrong.message, [1, 0, 1, 1])
+    assert wrong.success
+    assert wrong.syndrome.shape == (4,)
+    assert not wrong.syndrome.any()
+
+
 def test_codes_from_polynomials_and_matrices() -> None:
     cyclic = fb.CyclicCode(7, 0b1011)
     assert cyclic.generator_poly == fb.GFPoly.from_int(0b1011)

@@ -67,7 +67,7 @@ corrected per frame: [1 1 1 1 1] ...
 all successful: True
 ```
 
-The result has four attributes. For a batch, each one has an entry per frame.
+The result has five attributes. For a batch, each one has an entry per frame.
 
 | Attribute | Meaning |
 |---|---|
@@ -75,6 +75,7 @@ The result has four attributes. For a batch, each one has an entry per frame.
 | `codeword` | The corrected codeword, or the received word if decoding failed |
 | `corrected` | How many symbols the decoder changed |
 | `success` | `False` if the decoder found a word that it cannot correct |
+| `syndrome` | The syndrome of `codeword`, *n - k* symbols: all zero if it is a valid codeword |
 
 Inputs must be integers or booleans. Floats raise a `TypeError`, and wrong shapes or symbols outside the field raise a `ValueError`.
 
@@ -106,6 +107,8 @@ for errors in (2, 3, 4):
 ```
 
 With *t* = 2, about half of the uncorrectable words go unnoticed. Codes that correct more errors, such as the Reed-Solomon codes below, miss far fewer. At the other end, `HammingCode`, `CyclicCode` and `LinearBlockCode` always move to a nearby codeword, so their `success` is always `True`. In a sweep, `undetected_errors` counts these frames.
+
+`syndrome` is computed from the decoded word and the parity-check matrix, so it checks the decoder independently. With the present codes it is all zero exactly when `success` is `True`, and it has the same limit: a wrong but valid codeword also gives zero. If decoding fails, `codeword` is the received word, so `syndrome` is not zero. `code.syndrome(received)` gives the syndrome before decoding, which is not zero when the received word has detectable errors.
 
 ## The codes
 

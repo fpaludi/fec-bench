@@ -65,8 +65,7 @@ DecodeResult ShortenedCode::decode(std::span<const Symbol> received) const {
     return failure(received);
   }
   result.codeword.erase(result.codeword.begin(), sent);
-  result.message = extract_message(result.codeword);
-  return result;
+  return make_result(std::move(result.codeword), result.corrected, true);
 }
 
 GFMatrix ShortenedCode::build_generator_matrix() const {
@@ -119,7 +118,7 @@ DecodeResult ExtendedCode::decode(std::span<const Symbol> received) const {
     return failure(received);
   }
   result.codeword.push_back(parity);
-  return result;
+  return make_result(std::move(result.codeword), result.corrected, true);
 }
 
 GFMatrix ExtendedCode::build_generator_matrix() const {

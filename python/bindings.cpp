@@ -110,7 +110,7 @@ std::vector<py::ssize_t> with_last(std::vector<py::ssize_t> shape, py::ssize_t l
 // ---------------------------------------------------------------------------
 
 struct PyDecodeResult {
-  py::object message, codeword, corrected, success;
+  py::object message, codeword, corrected, success, syndrome;
 };
 
 py::array encode(const BlockCode& code, const py::object& messages) {
@@ -141,15 +141,20 @@ PyDecodeResult decode_batch(const BlockCode& code, const std::vector<py::ssize_t
   }
   std::vector<Symbol> messages;
   std::vector<Symbol> codewords;
+  std::vector<Symbol> syndromes;
   for (const DecodeResult& result : results) {
     messages.insert(messages.end(), result.message.begin(), result.message.end());
     codewords.insert(codewords.end(), result.codeword.begin(), result.codeword.end());
+    syndromes.insert(syndromes.end(), result.syndrome.begin(), result.syndrome.end());
   }
   PyDecodeResult out;
   out.message =
       from_symbols(messages, with_last(shape, code.message_length()), code.bits_per_symbol());
   out.codeword =
       from_symbols(codewords, with_last(shape, code.codeword_length()), code.bits_per_symbol());
+  out.syndrome =
+      from_symbols(syndromes, with_last(shape, code.codeword_length() - code.message_length()),
+                   code.bits_per_symbol());
   if (shape.size() == 1) {
     out.corrected = py::int_(results[0].corrected);
     out.success = py::bool_(results[0].success);
@@ -724,6 +729,12 @@ void bind_codes(py::module_& pymodule) {
                     "Number of symbols changed by the decoder.")
       .def_readonly("success", &PyDecodeResult::success,
                     "False if the decoder detected a word it cannot correct.")
+      .def_readonly("syndrome", &PyDecodeResult::syndrome, doc(R"(
+          Syndrome of `codeword`, with codeword_length - message_length symbols.
+
+          It is all zero when `codeword` is a valid codeword, which may still not be the one
+          that was sent. For the syndrome of the received word, use `LinearBlockCode.syndrome`.
+      )"))
       .def("__repr__", [](const PyDecodeResult& self) {
         return py::str("DecodeResult(success={}, corrected={}, message={})")
             .format(self.success, self.corrected, self.message);
@@ -765,7 +776,8 @@ void bind_codes(py::module_& pymodule) {
                   (frames, codeword_length).
 
           Returns:
-              A DecodeResult with the message, codeword, corrected and success of each frame.
+              A DecodeResult with the message, codeword, corrected, success and syndrome of
+              each frame.
 
           Raises:
               TypeError: If the symbols are not integers.

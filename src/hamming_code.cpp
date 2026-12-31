@@ -65,8 +65,7 @@ DecodeResult HammingCode::decode(std::span<const Symbol> received) const {
   if (error_locator != 0) {
     word[static_cast<std::size_t>(codeword_length() - 1 - locator_.log(error_locator))] ^= 1;
   }
-  auto message = extract_message(word);
-  return {std::move(message), std::move(word), error_locator != 0 ? 1 : 0, true};
+  return make_result(std::move(word), error_locator != 0 ? 1 : 0, true);
 }
 
 }  // namespace fec_bench

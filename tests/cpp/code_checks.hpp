@@ -59,12 +59,14 @@ inline void check_code(const LinearBlockCode& code, int trials = 100) {
       ASSERT_EQ(result.corrected, errors);
       ASSERT_EQ(result.codeword, word);
       ASSERT_EQ(result.message, message);
+      ASSERT_EQ(result.syndrome, Word(parity_check.rows(), 0));
     }
     // Beyond t: a declared success must be a codeword at the reported distance.
     const Word bad = with_errors(word, code.correctable_errors() + 1, order);
     const DecodeResult result = code.decode(bad);
+    ASSERT_EQ(result.syndrome, code.syndrome(result.codeword));
+    ASSERT_EQ(result.success, code.is_codeword(result.codeword));
     if (result.success) {
-      ASSERT_TRUE(code.is_codeword(result.codeword));
       int distance = 0;
       for (std::size_t index = 0; index < bad.size(); ++index) {
         distance += bad[index] != result.codeword[index];

@@ -145,9 +145,18 @@ std::vector<Symbol> GFMatrix::multiply(std::span<const Symbol> input) const {
   }
   std::vector<Symbol> output(rows_, 0);
   for (std::size_t row = 0; row < rows_; ++row) {
-    for (std::size_t col = 0; col < cols_; ++col) {
-      output[row] ^= field_.mul((*this)(row, col), input[col]);
+    const Symbol* entries = data_.data() + row * cols_;
+    Symbol sum = 0;
+    if (field_.degree() == 1) {  // a product of bits is an AND, much faster than the tables
+      for (std::size_t col = 0; col < cols_; ++col) {
+        sum ^= entries[col] & input[col];
+      }
+    } else {
+      for (std::size_t col = 0; col < cols_; ++col) {
+        sum ^= field_.mul(entries[col], input[col]);
+      }
     }
+    output[row] = sum;
   }
   return output;
 }

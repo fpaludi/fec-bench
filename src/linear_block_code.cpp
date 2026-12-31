@@ -115,8 +115,15 @@ std::vector<Symbol> LinearBlockCode::extract_message(std::span<const Symbol> cod
   return info_set_inverse_->left_multiply(picked);
 }
 
+DecodeResult LinearBlockCode::make_result(std::vector<Symbol> word, int corrected,
+                                          bool success) const {
+  auto message = extract_message(word);
+  auto syndrome_symbols = syndrome(word);
+  return {std::move(message), std::move(word), corrected, success, std::move(syndrome_symbols)};
+}
+
 DecodeResult LinearBlockCode::failure(std::span<const Symbol> received) const {
-  return {extract_message(received), {received.begin(), received.end()}, 0, false};
+  return make_result({received.begin(), received.end()}, 0, false);
 }
 
 std::uint32_t LinearBlockCode::pack(std::span<const Symbol> syndrome) const {
@@ -181,8 +188,7 @@ DecodeResult LinearBlockCode::decode(std::span<const Symbol> received) const {
        key = cosets_[key].parent, ++corrected) {
     word[static_cast<std::size_t>(cosets_[key].position)] ^= cosets_[key].value;
   }
-  auto message = extract_message(word);
-  return {std::move(message), std::move(word), corrected, true};
+  return make_result(std::move(word), corrected, true);
 }
 
 int LinearBlockCode::minimum_distance() const {

@@ -72,7 +72,7 @@ Each guide goes step by step, with examples and their output.
 - **Order.** Codewords and polynomial coefficients go from the highest degree down. Codes are systematic, message first and parity last. Symbols become bits most significant bit first.
 - **Field elements.** Bit *i* of the integer is the coefficient of *x^i*.
 - **SNR.** The channel takes Es/N0, with Es = 1 and N0 the total noise variance over I and Q. Sweeps use Eb/N0 per *information* bit unless told otherwise, so the rate loss is included: Es/N0 = Eb/N0 · R · (bits per modulation symbol).
-- **LLR.** log(P(first_root=0) / P(first_root=1)): positive means 0. Exact and max-log are available.
+- **LLR.** log(P(b=0) / P(b=1)) for each bit *b*: positive means 0. Exact and max-log are available.
 - **First root.** BCH and Reed-Solomon use `first_root=1` by default. Many standards, such as G.709 and IEEE 802.3, use 0.
 
 ## Layout

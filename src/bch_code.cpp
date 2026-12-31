@@ -25,7 +25,7 @@ int locator_degree(int codeword_length) {
 }
 
 int distance_for(int codeword_length, int correctable_errors) {
-  if (correctable_errors < 1 || 2 * correctable_errors >= codeword_length) {
+  if (correctable_errors < 1 || correctable_errors > (codeword_length - 1) / 2) {
     throw std::invalid_argument("BCH codes need 1 <= correctable_errors < codeword_length / 2");
   }
   return 2 * correctable_errors + 1;
@@ -212,8 +212,17 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   check_word(received, codeword_length(), "received word");
   const auto syndromes = power_sums(received);
   std::vector<Symbol> word(received.begin(), received.end());
-  if (std::all_of(syndromes.begin(), syndromes.end(), [](Symbol symbol) { return symbol == 0; })) {
-    return make_result(std::move(word), 0, true);
+  const auto all_zero = [](const std::vector<Symbol>& symbols) {
+    return std::all_of(symbols.begin(), symbols.end(), [](Symbol symbol) { return symbol == 0; });
+  };
+  // g(x) can have roots outside the consecutive ones, which the syndromes S_j do not see.
+  // Only the parity-check matrix tells whether the word is a codeword.
+  const auto accept_codeword = [&](int corrected) {
+    DecodeResult result = make_result(std::move(word), corrected, true);
+    return all_zero(result.syndrome) ? result : failure(received);
+  };
+  if (all_zero(syndromes)) {
+    return accept_codeword(0);
   }
 
   const auto [lambda, error_count] = berlekamp_massey(locator_, syndromes);
@@ -242,7 +251,7 @@ DecodeResult BCHCode::decode(std::span<const Symbol> received) const {
   for (std::size_t error = 0; error < degrees.size(); ++error) {
     word[static_cast<std::size_t>(codeword_length() - 1 - degrees[error])] ^= values[error];
   }
-  return make_result(std::move(word), error_count, true);
+  return accept_codeword(error_count);
 }
 
 }  // namespace fec_bench

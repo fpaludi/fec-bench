@@ -100,6 +100,15 @@ std::size_t frame_count(const std::vector<py::ssize_t>& shape, int length) {
   return shape.size() == 1 ? 1 : static_cast<std::size_t>(shape[0]);
 }
 
+/// The symbols of a single received word, of shape (codeword_length,).
+std::vector<Symbol> one_word(const BlockCode& code, const py::object& word) {
+  SymbolArray input = to_symbols(word);
+  if (input.shape.size() != 1 || input.shape[0] != code.codeword_length()) {
+    throw py::value_error("expected shape (" + std::to_string(code.codeword_length()) + ",)");
+  }
+  return std::move(input.data);
+}
+
 std::vector<py::ssize_t> with_last(std::vector<py::ssize_t> shape, py::ssize_t last) {
   shape.back() = last;
   return shape;
@@ -222,6 +231,21 @@ py::object elementwise(const GaloisField& field, const py::object& left, const p
   })(integers(left), integers(right));
 }
 
+/// Exponents as int64. Those of 2^63 or more do not fit, so they are reduced first: the powers
+/// of a nonzero element repeat every order - 1.
+py::object signed_exponents(const GaloisField& field, const py::object& exponent) {
+  const py::array array = py::array::ensure(exponent);
+  if (!array || array.dtype().kind() != 'u') {
+    PyErr_Clear();
+    return exponent;
+  }
+  const std::uint64_t group = field.order() - 1;
+  return py::vectorize([group](std::uint64_t value) -> std::int64_t {
+    // One more group keeps the exponent positive, as the power of zero needs.
+    return static_cast<std::int64_t>(value >> 63 ? value % group + group : value);
+  })(py::array_t<std::uint64_t>::ensure(array));
+}
+
 GFPoly poly_from_object(const GaloisField& field, const py::object& coeffs) {
   SymbolArray input = to_symbols(coeffs);
   if (input.shape.size() != 1) {
@@ -244,8 +268,16 @@ GFPoly poly_from_int(const py::int_& mask) {  // any size, not limited to 64 bit
 
 /// A GFPoly, or an integer bit mask for a polynomial over GF(2).
 GFPoly poly_or_mask(const py::object& poly) {
-  return py::isinstance<py::int_>(poly) ? poly_from_int(poly.cast<py::int_>())
-                                        : poly.cast<GFPoly>();
+  if (py::isinstance<GFPoly>(poly)) {
+    return poly.cast<GFPoly>();
+  }
+  // Also takes the integers of NumPy, which are not Python ints.
+  const auto mask = py::reinterpret_steal<py::object>(PyNumber_Index(poly.ptr()));
+  if (!mask) {
+    PyErr_Clear();
+    throw py::type_error("expected a GFPoly or an integer bit mask");
+  }
+  return poly_from_int(mask.cast<py::int_>());
 }
 
 GFMatrix matrix_from_object(const GaloisField& field, const py::object& rows) {
@@ -395,7 +427,7 @@ void bind_galois(py::module_& pymodule) {
           "pow",
           [](const GaloisField& self, const py::object& left, const py::object& exponent) {
             return elementwise(
-                self, left, exponent,
+                self, left, signed_exponents(self, exponent),
                 [](const GaloisField& field, std::int64_t first, std::int64_t second) {
                   return field.pow(checked(field, first), second);
                 });
@@ -845,7 +877,7 @@ void bind_codes(py::module_& pymodule) {
       .def(
           "syndrome",
           [](const LinearBlockCode& self, const py::object& word) {
-            const auto syndrome = self.syndrome(to_symbols(word).data);
+            const auto syndrome = self.syndrome(one_word(self, word));
             return from_symbols(syndrome, {static_cast<py::ssize_t>(syndrome.size())},
                                 self.bits_per_symbol());
           },
@@ -860,12 +892,12 @@ void bind_codes(py::module_& pymodule) {
 
           Raises:
               TypeError: If the symbols are not integers.
-              ValueError: If the length is wrong or a symbol is not in the field.
+              ValueError: If the shape is wrong or a symbol is not in the field.
       )"))
       .def(
           "is_codeword",
           [](const LinearBlockCode& self, const py::object& word) {
-            return self.is_codeword(to_symbols(word).data);
+            return self.is_codeword(one_word(self, word));
           },
           "word"_a, doc(R"(
           Tell whether a word belongs to the code.
@@ -878,7 +910,7 @@ void bind_codes(py::module_& pymodule) {
 
           Raises:
               TypeError: If the symbols are not integers.
-              ValueError: If the length is wrong or a symbol is not in the field.
+              ValueError: If the shape is wrong or a symbol is not in the field.
       )"))
       .def("minimum_distance", &LinearBlockCode::minimum_distance,
            py::call_guard<py::gil_scoped_release>(), doc(R"(
@@ -916,6 +948,7 @@ void bind_codes(py::module_& pymodule) {
                   x^codeword_length - 1.
 
           Raises:
+              TypeError: If the polynomial is neither a GFPoly nor an integer.
               ValueError: If it does not divide it or leaves no message symbols.
       )"))
       .def(py::init([](int codeword_length, const py::object& generator) {
@@ -944,6 +977,7 @@ void bind_codes(py::module_& pymodule) {
               The generator matrix, as a GFMatrix.
 
           Raises:
+              TypeError: If the polynomial is neither a GFPoly nor an integer.
               ValueError: If the polynomial does not divide x^codeword_length - 1.
       )"))
       .def_static(
@@ -965,6 +999,7 @@ void bind_codes(py::module_& pymodule) {
               The parity-check matrix, as a GFMatrix.
 
           Raises:
+              TypeError: If the polynomial is neither a GFPoly nor an integer.
               ValueError: If the polynomial does not divide x^codeword_length - 1.
       )"));
 
@@ -995,7 +1030,8 @@ void bind_codes(py::module_& pymodule) {
           Make a binary BCH code from its generator polynomial.
 
           The first root and the designed distance come from its longest run of
-          consecutive roots.
+          consecutive roots. They depend on the primitive polynomial: with another one than
+          the code was designed with, correctable_errors can be lower.
 
           Args:
               codeword_length: Bits per codeword, odd and at least 3.
@@ -1007,6 +1043,7 @@ void bind_codes(py::module_& pymodule) {
               The code.
 
           Raises:
+              TypeError: If the polynomial is neither a GFPoly nor an integer.
               ValueError: If the polynomial is not over GF(2) or does not generate a cyclic
                   code of that length.
       )"))

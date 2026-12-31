@@ -43,6 +43,11 @@ CodePointer bch_from_its_generator_poly() {
   return BCHCode::from_generator_poly(255, BCHCode(255, 5).generator_poly());
 }
 
+// Read with the default polynomial, the roots of this code have a shorter run: t = 1, not 2.
+CodePointer bch_from_another_primitive_poly() {
+  return BCHCode::from_generator_poly(127, BCHCode(127, 2, 0x8F).generator_poly());
+}
+
 CodePointer kp4() {  // IEEE 802.3 RS(544,514)
   const auto mother = std::make_shared<ReedSolomonCode>(1023, 993, GaloisField(10), 0);
   return std::make_shared<ShortenedCode>(mother, 479);
@@ -103,6 +108,7 @@ const std::vector<CodeCase> every_code{
     {"BCH_63_t3_wide_sense", code_of<BCHCode>(63, 3, 0, 5)},
     {"BCH_21_t2_not_primitive", code_of<BCHCode>(21, 2)},
     {"BCH_255_from_generator_poly", bch_from_its_generator_poly, 30},
+    {"BCH_127_from_another_primitive_poly", bch_from_another_primitive_poly},
     {"Golay_as_BCH", code_of<BCHCode>(23, 2)},
     {"Golay_with_a_syndrome_table", golay_with_a_syndrome_table},
     {"RS_7_3", code_of<ReedSolomonCode>(7, 3)},

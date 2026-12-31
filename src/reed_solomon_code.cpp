@@ -52,7 +52,8 @@ std::vector<Symbol> ReedSolomonCode::error_values(std::span<const Symbol> syndro
   std::vector<Symbol> values;
   for (int degree : degrees) {
     const Symbol x_inv = beta_pow(-static_cast<std::int64_t>(degree));
-    const Symbol shift = beta_pow(static_cast<std::int64_t>(degree) * (1 - first_root()));
+    const Symbol shift =
+        beta_pow(static_cast<std::int64_t>(degree) * (std::int64_t{1} - first_root()));
     values.push_back(field.mul(shift, field.div(omega.eval(x_inv), lambda_prime.eval(x_inv))));
   }
   return values;

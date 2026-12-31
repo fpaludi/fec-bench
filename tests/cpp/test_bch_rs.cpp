@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <bit>
+#include <limits>
+#include <map>
 
 #include "fec_bench/hamming_code.hpp"
 #include "fec_bench/modified_codes.hpp"
@@ -93,6 +95,52 @@ TEST(BCHCodeTest, FromGeneratorPolyRecoversItsRoots) {
   ASSERT_EQ(code->correctable_errors(), 5);
 }
 
+// g(x) = (x^4 + x + 1)(x^2 + x + 1) has the roots beta^1, 2, 4, 8 and beta^5, 10. The longest
+// run is beta^1, beta^2, so t = 1, and the decoder's syndromes do not see beta^5 and beta^10.
+TEST(BCHCodeTest, AcceptsOnlyCodewordsWhenTheGeneratorHasMoreRoots) {
+  const unsigned generator = 0b1111001;
+  const auto code = BCHCode::from_generator_poly(15, GFPoly::from_binary(generator));
+  ASSERT_EQ(code->correctable_errors(), 1);
+  // Every word within one error of a codeword, with that codeword. The codewords are the
+  // multiples of g(x), and the distance is at least 3, so no word is close to two of them.
+  std::map<unsigned, unsigned> closest;
+  for (unsigned factor = 0; factor < (1u << 9); ++factor) {
+    unsigned codeword = 0;
+    for (unsigned shift = 0; shift < 9; ++shift) {
+      codeword ^= ((factor >> shift) & 1) * (generator << shift);
+    }
+    closest[codeword] = codeword;
+    for (unsigned position = 0; position < 15; ++position) {
+      closest[codeword ^ (1u << position)] = codeword;
+    }
+  }
+  ASSERT_EQ(closest.size(), 512u * 16u);
+  const auto to_word = [](unsigned bits) {  // highest degree first
+    Word word;
+    for (int degree = 14; degree >= 0; --degree) {
+      word.push_back((bits >> degree) & 1);
+    }
+    return word;
+  };
+  for (unsigned bits = 0; bits < (1u << 15); ++bits) {
+    // Arrange
+    const Word received = to_word(bits);
+    const auto found = closest.find(bits);
+    const bool correctable = found != closest.end();
+    const unsigned expected = correctable ? found->second : bits;
+    const Word codeword = to_word(expected);
+
+    // Act
+    const DecodeResult result = code->decode(received);
+
+    // Assert
+    ASSERT_EQ(result.success, correctable);
+    ASSERT_EQ(result.corrected, std::popcount(bits ^ expected));
+    ASSERT_EQ(result.codeword, codeword);
+    ASSERT_EQ(result.message, Word(codeword.begin(), codeword.begin() + 9));
+  }
+}
+
 TEST(ReedSolomonCodeTest, MatchesTheTextbookCode) {
   // Arrange
   // RS(7,3): x^4 + a^3 x^3 + x^2 + a x + a^3
@@ -111,6 +159,31 @@ TEST(ReedSolomonCodeTest, RejectsLengthsThatDoNotFitTheField) {
   // Act and assert
   ASSERT_THROW(ReedSolomonCode(100, 50), std::invalid_argument);
   ASSERT_THROW(ReedSolomonCode(100, 50, GaloisField(8)), std::invalid_argument);
+}
+
+TEST(ReedSolomonCodeTest, CorrectsErrorsWithTheLowestFirstRoots) {
+  const int lowest = std::numeric_limits<int>::min();
+  for (const int first_root : {lowest, lowest + 1}) {
+    // Arrange
+    // 2^4 = 1 modulo 15, so -2^31 = -2^3 = 7: these are the codes with first root 7 and 8.
+    const ReedSolomonCode same_code(15, 9, GaloisField(4), first_root == lowest ? 7 : 8);
+    const ReedSolomonCode code(15, 9, GaloisField(4), first_root);
+    const Word message{1, 2, 3, 4, 5, 6, 7, 8, 9};
+    const Word word = same_code.encode(message);
+    Word received = word;
+    received[0] ^= 3;
+    received[7] ^= 12;
+    received[14] ^= 5;
+
+    // Act
+    const DecodeResult result = code.decode(received);
+
+    // Assert
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(result.corrected, 3);
+    ASSERT_EQ(result.codeword, word);
+    ASSERT_EQ(result.message, message);
+  }
 }
 
 TEST(ShortenedCodeTest, KeepsTheCapabilityOfItsMotherCode) {

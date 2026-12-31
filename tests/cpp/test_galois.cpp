@@ -164,6 +164,26 @@ TEST(GFPolyTest, MinimalPolynomialsInGF16) {
   ASSERT_EQ(minimal_polynomial(field(0)), GFPoly::from_binary(0b10));
 }
 
+TEST(GFMatrixTest, SelectsColumnsInTheGivenOrder) {
+  // Arrange
+  const GaloisField field(3);
+  const GFMatrix matrix(field, 2, 3, {1, 2, 3, 4, 5, 6});
+
+  // Act
+  const GFMatrix selected = matrix.select_columns({2, 0, 2});
+
+  // Assert
+  ASSERT_EQ(selected, GFMatrix(field, 2, 3, {3, 1, 3, 6, 4, 6}));
+}
+
+TEST(GFMatrixTest, SelectingAColumnThatDoesNotExistThrows) {
+  // Arrange
+  const GFMatrix matrix(GaloisField(3), 2, 3, {1, 2, 3, 4, 5, 6});
+
+  // Act and assert
+  ASSERT_THROW(matrix.select_columns({0, 3}), std::out_of_range);
+}
+
 TEST(GFMatrixTest, OnlyMatricesOfFullRankHaveAnInverse) {
   const GaloisField field(3);
   std::mt19937 rng(2);

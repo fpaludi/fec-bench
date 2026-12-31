@@ -45,6 +45,22 @@ def test_fields_are_equal_when_their_polynomials_are() -> None:
     assert field != fb.GaloisField(8, 0x12B)
 
 
+def test_powers_with_unsigned_64_bit_exponents() -> None:
+    # Arrange
+    field = fb.GaloisField(8, 0x11D)
+    # alpha = 2 has order 255 and 2^8 = 1 modulo 255, so 2^63 = 2^7 = 128 and 2^64 - 1 = 0.
+    # The published table of this field has alpha^128 = 133.
+    base = [2, 2, 0, 0, 2]
+    exponent = np.array([2**63, 2**64 - 1, 2**64 - 1, 0, 8], dtype=np.uint64)
+
+    # Act
+    powers = field.pow(base, exponent)
+
+    # Assert
+    np.testing.assert_array_equal(powers, [133, 1, 0, 1, 0x1D])
+    assert field.pow(2, 2**63) == 133
+
+
 def test_field_rejects_bad_operands() -> None:
     # Arrange
     field = fb.GaloisField(8, 0x11D)
@@ -174,6 +190,20 @@ def test_syndrome_tells_which_frames_failed() -> None:
     assert result.syndrome[2].any()
 
 
+def test_syndrome_and_is_codeword_take_only_one_word() -> None:
+    # Arrange
+    code = fb.BCHCode(15, 2)
+    word = WORDS[1]
+
+    # Act and assert
+    assert code.is_codeword(word)
+    for bad in (word.reshape(3, 5), word.reshape(1, 15), word[:14]):
+        with pytest.raises(ValueError, match=r"expected shape \(15,\)"):
+            code.syndrome(bad)
+        with pytest.raises(ValueError, match=r"expected shape \(15,\)"):
+            code.is_codeword(bad)
+
+
 def test_syndrome_of_a_wrong_codeword_is_zero() -> None:
     """Three errors lead to another codeword."""
     # Arrange
@@ -200,6 +230,28 @@ def test_cyclic_code_from_an_integer() -> None:
     assert np.array_equal(
         np.array(code.generator_matrix), np.array(fb.HammingCode(3).generator_matrix)
     )
+
+
+def test_generator_polynomial_from_a_numpy_integer() -> None:
+    # Act
+    code = fb.CyclicCode(7, np.int64(0b1011))
+
+    # Assert
+    assert code.generator_poly == fb.GFPoly.from_int(0b1011)
+
+
+def test_generator_polynomial_of_a_wrong_type() -> None:
+    # Act and assert
+    for bad in ([1, 0, 1, 1], 11.0, "1011", None):
+        with pytest.raises(TypeError, match="expected a GFPoly or an integer bit mask"):
+            fb.CyclicCode(7, bad)
+
+
+def test_bch_code_rejects_a_capability_that_overflows() -> None:
+    # Act and assert
+    for bad in (8, 2**30, 2**31 - 1):
+        with pytest.raises(ValueError, match="1 <= correctable_errors < codeword_length / 2"):
+            fb.BCHCode(15, bad)
 
 
 def test_generator_matrix_that_is_not_systematic() -> None:

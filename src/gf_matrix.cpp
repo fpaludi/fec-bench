@@ -39,10 +39,16 @@ GFMatrix GFMatrix::transpose() const {
 }
 
 GFMatrix GFMatrix::select_columns(const std::vector<std::size_t>& cols) const {
+  for (std::size_t col : cols) {
+    if (col >= cols_) {
+      throw std::out_of_range("column " + std::to_string(col) + " of a matrix with " +
+                              std::to_string(cols_) + " columns");
+    }
+  }
   GFMatrix out(field_, rows_, cols.size());
   for (std::size_t row = 0; row < rows_; ++row) {
     for (std::size_t index = 0; index < cols.size(); ++index) {
-      out(row, index) = (*this)(row, cols.at(index));
+      out(row, index) = (*this)(row, cols[index]);
     }
   }
   return out;

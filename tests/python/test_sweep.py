@@ -2,6 +2,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -232,6 +233,44 @@ def test_fer_plot_shows_the_limit_of_points_without_errors() -> None:
     assert curve == [[2.0, 0.4], [4.0, 0.05]]
     # Wilson limit with no errors in n trials: z^2 / (n + z^2), where z^2 = 3.841459.
     assert others == [[6.0, pytest.approx(3.841459 / 1003.841459, rel=1e-6)]]
+
+
+def test_fer_interval_reaches_one_when_every_frame_is_wrong() -> None:
+    point = sweep_with_a_clean_point().points[0]
+    for frames in range(1, 201):
+        # Arrange
+        all_wrong = dataclasses.replace(point, frames=frames, frame_errors=frames)
+
+        # Act
+        low, high = all_wrong.fer_ci
+
+        # Assert
+        # Wilson limits with n errors in n trials: n / (n + z^2) and 1, where z^2 = 3.841459.
+        assert low == pytest.approx(frames / (frames + 3.841459), rel=1e-6)
+        assert high == 1.0
+
+
+def test_fer_plot_shows_points_where_every_frame_is_wrong() -> None:
+    # Arrange
+    result = sweep_with_a_clean_point()
+    # With 104 frames, the upper Wilson limit rounds to just below 1.
+    all_wrong = dataclasses.replace(result.points[0], frames=104, frame_errors=104)
+    result = dataclasses.replace(result, points=[all_wrong, result.points[1]])
+
+    # Act
+    axes = fb.plot_ber(result, metric="fer")
+
+    # Assert
+    curve, others = drawn_points(axes)
+    assert curve == [[2.0, 1.0], [4.0, 0.05]]
+    assert others == []
+
+
+def test_symbol_error_rate() -> None:
+    # Act and assert
+    assert theory.symbol_error_rate(0.0, 8) == 0.0
+    assert theory.symbol_error_rate(0.5, 3) == pytest.approx(7 / 8, rel=1e-12)
+    assert theory.symbol_error_rate(1.0, 8) == 1.0
 
 
 @pytest.fixture(scope="module")

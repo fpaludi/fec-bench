@@ -41,7 +41,10 @@ def _wilson(errors: int, trials: int) -> Interval:
     center = (rate + z_sq / (2 * trials)) / (1 + z_sq / trials)
     spread = math.sqrt(rate * (1 - rate) / trials + z_sq / (4 * trials**2))
     half = _Z95 / (1 + z_sq / trials) * spread
-    return (0.0 if errors == 0 else max(center - half, 0.0)), min(center + half, 1.0)
+    # The limits at 0 and 1 are exact, but rounding can put them on the wrong side of the rate.
+    low = 0.0 if errors == 0 else max(center - half, 0.0)
+    high = 1.0 if errors == trials else min(center + half, 1.0)
+    return low, high
 
 
 @dataclass(frozen=True)

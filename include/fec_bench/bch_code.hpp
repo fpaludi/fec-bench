@@ -12,7 +12,8 @@ namespace fec_bench {
 /// class with the locator field also as symbol field.
 ///
 /// Decoding: syndromes, Berlekamp-Massey, Chien search, then error values.
-/// Every correction is checked against the syndromes before it is accepted.
+/// Every correction is checked against the syndromes, and the corrected word against the
+/// parity-check matrix, before it is accepted.
 class BCHCode : public CyclicCode {
  public:
   /// Makes a binary BCH code.
@@ -34,7 +35,8 @@ class BCHCode : public CyclicCode {
   /// Makes a binary BCH code from its generator polynomial.
   ///
   /// The first root and the designed distance come from the longest run of
-  /// consecutive roots of the polynomial.
+  /// consecutive roots of the polynomial. They depend on the primitive polynomial: with
+  /// another one than the code was designed with, correctable_errors() can be lower.
   ///
   /// @param codeword_length Bits per codeword, odd and at least 3.
   /// @param generator Generator polynomial over GF(2).

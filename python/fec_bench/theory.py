@@ -89,4 +89,6 @@ def symbol_error_rate(bit_error_rate: float, bits_per_symbol: int) -> float:
     Returns:
         The probability that at least one bit is wrong.
     """
+    if bit_error_rate == 1:
+        return 1.0  # log1p(-1) is not finite
     return -math.expm1(bits_per_symbol * math.log1p(-bit_error_rate))

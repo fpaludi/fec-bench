@@ -15,6 +15,9 @@ struct DecodeResult {
   std::vector<Symbol> codeword;  ///< Corrected codeword, or the received word on failure.
   int corrected = 0;             ///< Symbols changed by the decoder.
   bool success = false;          ///< False when the decoder detected an uncorrectable word.
+  /// Syndrome H c^T of `codeword`, n-k symbols: all zero when it is a valid codeword,
+  /// which may still not be the one that was sent.
+  std::vector<Symbol> syndrome;
 };
 
 /// A block code over GF(2^m). Binary codes use GF(2). In formulas, n is the codeword

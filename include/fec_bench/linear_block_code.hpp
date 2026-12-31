@@ -113,6 +113,14 @@ class LinearBlockCode : public BlockCode {
   /// Builds H. Called once, by parity_check_matrix().
   virtual GFMatrix build_parity_check_matrix() const;
 
+  /// Result of a decoder, with the message and the syndrome computed from its output word.
+  ///
+  /// @param word The word that the decoder ends with.
+  /// @param corrected Number of symbols that it changed.
+  /// @param success Whether it found a codeword.
+  /// @return The complete result.
+  DecodeResult make_result(std::vector<Symbol> word, int corrected, bool success) const;
+
   /// Result of a decoder that gives up.
   ///
   /// @param received The received word.
